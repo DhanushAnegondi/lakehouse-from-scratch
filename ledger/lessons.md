@@ -11,3 +11,8 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 - Pattern: The design example said `Txn.version = meta.offset`. Wikimedia offsets are per partition and go backward across partitions.
 - Why: The assumption came from Kafka-style mental models, not the data.
 - Check now: The T11 test plan includes a fixture check, and `Txn.version` is the job's own counter (D-022 E).
+
+## L-003 (2026-12-09) A commit landed while `make check` was red
+- Pattern: The pre-commit hook ran ruff only on staged files; `make check` (whole tree, including a ruff format of Markdown code blocks) ran only at pre-push. Commit c0dccba's first version was red and was caught before push and amended.
+- Why: Hook scope (staged files) differed from the gate scope (whole tree).
+- Check now: `make check` runs at pre-commit **and** pre-push. `docs/` is excluded from ruff because it holds no project code.
