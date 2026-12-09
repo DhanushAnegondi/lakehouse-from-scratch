@@ -1,0 +1,75 @@
+from lakelog.actions import (
+    Action,
+    Commit,
+    CommitInfo,
+    Field,
+    Metadata,
+    Primitive,
+    Protocol,
+    Unknown,
+    Version,
+    encode_commit,
+)
+from lakelog.store import ObjectStore
+
+
+def f(id: int, name: str, type: Primitive | tuple[Field, ...]) -> Field:
+    return Field(id=id, name=name, type=type, nullable=True)
+
+
+FIXTURE_FIELDS = (
+    f(
+        1,
+        "meta",
+        (f(2, "id", "string"), f(3, "dt", "string"), f(4, "offset", "int64"), f(5, "partition", "int64")),
+    ),
+    f(6, "id", "int64"),
+    f(7, "type", "string"),
+    f(8, "namespace", "int64"),
+    f(9, "title", "string"),
+    f(10, "wiki", "string"),
+    f(11, "bot", "bool"),
+    f(12, "minor", "bool"),
+    f(13, "length", (f(14, "old", "int64"), f(15, "new", "int64"))),
+    f(16, "revision", (f(17, "old", "int64"), f(18, "new", "int64"))),
+    f(19, "timestamp", "int64"),
+    f(20, "server_name", "string"),
+    f(21, "user_hash", "string"),
+    f(22, "_cursor", "string"),
+)
+
+SMALL_SCHEMA = (f(1, "a", "string"),)
+
+
+def commit(ts: int, *actions: Action | Unknown, op: str = "append") -> Commit:
+    return Commit(info=CommitInfo(timestamp_ms=ts, operation=op, commit_id=f"c{ts}"), actions=actions)
+
+
+def genesis(ts: int = 1000) -> Commit:
+    return commit(
+        ts, Protocol(1, 1), Metadata(table_id="t", schema=SMALL_SCHEMA, next_field_id=2), op="create"
+    )
+
+
+def log(*commits: Commit) -> list[tuple[Version, Commit]]:
+    return [(Version(v), c) for v, c in enumerate(commits)]
+
+
+def log_key(root: str, version: int) -> str:
+    return f"{root}/_log/{version:020d}.json"
+
+
+def put_commit(store: ObjectStore, root: str, version: int, data: Commit | bytes) -> None:
+    store.put_if_absent(log_key(root, version), data if isinstance(data, bytes) else encode_commit(data))
+
+
+def log_keys(store: ObjectStore, root: str) -> list[str]:
+    return [o.key for o in store.list(f"{root}/_log/")]
+
+
+class Clock:
+    def __init__(self, now: int) -> None:
+        self.now = now
+
+    def __call__(self) -> int:
+        return self.now

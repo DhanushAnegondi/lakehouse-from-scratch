@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import dataclasses
+import itertools
+import json
+import time
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any, Literal, NewType, cast, get_args
+
+import pyarrow as pa
+
+from lakelog.errors import CorruptTable, UnsupportedProtocol
+
+Version = NewType("Version", int)
+Clock = Callable[[], int]
+Primitive = Literal["string", "int64", "bool"]
+PRIMITIVES: tuple[Primitive, ...] = get_args(Primitive)
+
+
+def wall_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
+@dataclass(frozen=True, slots=True)
+class Field:
+    id: int
+    name: str
+    type: Primitive | tuple[Field, ...]
+    nullable: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.type, tuple) and self.type not in PRIMITIVES:
+            raise ValueError(f"field {self.name!r}: type {self.type!r} is not one of {PRIMITIVES}")
+
+
+@dataclass(frozen=True, slots=True)
+class Add:
+    path: str
+    size: int
+    stats: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Remove:
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
+class Metadata:
+    table_id: str
+    schema: tuple[Field, ...]
+    next_field_id: int
+
+    def __post_init__(self) -> None:
+        ids = [f.id for f in walk(self.schema)]
+        structs = [self.schema, *(f.type for f in walk(self.schema) if isinstance(f.type, tuple))]
+        if _has_duplicates(ids) or any(_has_duplicates([f.name for f in s]) for s in structs):
+            raise ValueError(f"schema has a duplicate field id or a duplicate name in one struct: {ids}")
+        if any(i >= self.next_field_id for i in ids):
+            raise ValueError(f"field ids {ids} must all be below next_field_id {self.next_field_id}")
+
+
+@dataclass(frozen=True, slots=True)
+class Protocol:
+    min_reader_version: int
+    min_writer_version: int
+
+
+@dataclass(frozen=True, slots=True)
+class Txn:
+    app_id: str
+    version: int
+    cursor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Unknown:
+    tag: str
+
+
+@dataclass(frozen=True, slots=True)
+class CommitInfo:
+    timestamp_ms: int
+    operation: str
+    commit_id: str
+
+
+Action = Add | Remove | Metadata | Protocol | Txn
+
+
+@dataclass(frozen=True, slots=True)
+class Commit:
+    info: CommitInfo
+    actions: tuple[Action | Unknown, ...]
+
+    def __post_init__(self) -> None:
+        paths = [a.path for a in self.actions if isinstance(a, Add | Remove)]
+        apps = [a.app_id for a in self.actions if isinstance(a, Txn)]
+        singletons = [type(a) for a in self.actions if isinstance(a, Metadata | Protocol)]
+        if _has_duplicates(paths) or _has_duplicates(apps) or _has_duplicates(singletons):
+            raise ValueError(
+                "a commit holds one action per path, one Txn per app_id, one Metadata, one Protocol"
+            )
+
+
+def _has_duplicates(items: list[Any]) -> bool:
+    return len(set(items)) != len(items)
+
+
+def walk(schema: Iterable[Field]) -> Iterator[Field]:
+    for f in schema:
+        yield f
+        if isinstance(f.type, tuple):
+            yield from walk(f.type)
+
+
+def schema_from_arrow(schema: pa.Schema) -> tuple[Field, ...]:
+    ids = itertools.count(1)
+
+    def convert(fields: Iterable[pa.Field]) -> tuple[Field, ...]:
+        return tuple(
+            Field(
+                next(ids),
+                f.name,
+                convert(f.type.fields) if pa.types.is_struct(f.type) else cast(Primitive, str(f.type)),
+                f.nullable,
+            )
+            for f in fields
+        )
+
+    return convert(schema)
+
+
+def schema_to_arrow(schema: tuple[Field, ...]) -> pa.Schema:
+    def convert(f: Field) -> pa.Field:
+        kind = (
+            pa.struct([convert(c) for c in f.type])
+            if isinstance(f.type, tuple)
+            else pa.type_for_alias(f.type)
+        )
+        return pa.field(f.name, kind, f.nullable, metadata={b"PARQUET:field_id": str(f.id).encode()})
+
+    return pa.schema([convert(f) for f in schema])
+
+
+FLAT: dict[str, type[Add | Remove | Protocol | Txn]] = dict(
+    add=Add, remove=Remove, protocol=Protocol, txn=Txn
+)
+TAGS: dict[type, str] = {cls: tag for tag, cls in FLAT.items()} | {Metadata: "metadata"}
+
+
+def _field_json(f: Field) -> dict[str, Any]:
+    kind = {"struct": [_field_json(c) for c in f.type]} if isinstance(f.type, tuple) else f.type
+    return {"id": f.id, "name": f.name, "nullable": f.nullable, "type": kind}
+
+
+def _action_json(a: Action | Unknown) -> dict[str, Any]:
+    if isinstance(a, Metadata):
+        fields = [_field_json(f) for f in a.schema]
+        return {"next_field_id": a.next_field_id, "schema": {"fields": fields}, "table_id": a.table_id}
+    return {k: v for k, v in dataclasses.asdict(a).items() if v is not None}
+
+
+def encode_commit(commit: Commit) -> bytes:
+    lines = [("commit_info", dataclasses.asdict(commit.info))]
+    lines += [(TAGS[type(a)], _action_json(a)) for a in commit.actions]
+    return b"".join(
+        json.dumps({tag: body}, sort_keys=True, separators=(",", ":")).encode() + b"\n" for tag, body in lines
+    )
+
+
+def _tagged(line: bytes) -> tuple[str, Any]:
+    [(tag, body)] = json.loads(line).items()
+    return tag, body
+
+
+def _flat[T: Add | Remove | Protocol | Txn | CommitInfo](cls: type[T], body: Any) -> T:
+    return cls(**{f.name: body[f.name] for f in dataclasses.fields(cls) if f.name in body})
+
+
+def _field(d: Any) -> Field:
+    kind = d["type"]
+    return Field(
+        d["id"],
+        d["name"],
+        tuple(map(_field, kind["struct"])) if isinstance(kind, dict) else kind,
+        d["nullable"],
+    )
+
+
+def _action(tag: str, body: Any) -> Action | Unknown:
+    if tag == "metadata":
+        schema = tuple(map(_field, body["schema"]["fields"]))
+        return Metadata(body["table_id"], schema, body["next_field_id"])
+    return _flat(FLAT[tag], body) if tag in FLAT else Unknown(tag)
+
+
+def decode_commit(data: bytes) -> Commit:
+    try:
+        lines = [_tagged(line) for line in data.splitlines()]
+        for tag, body in lines:
+            if tag == "protocol" and (reader := _flat(Protocol, body).min_reader_version) > 1:
+                raise UnsupportedProtocol(f"commit needs reader version {reader}; lakelog reads version 1")
+        (tag, body), *rest = lines
+        if tag != "commit_info":
+            raise ValueError(f"first line is {tag!r}, not commit_info")
+        return Commit(_flat(CommitInfo, body), tuple(_action(t, b) for t, b in rest))
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
+        raise CorruptTable(f"undecodable commit: {e!r}") from e

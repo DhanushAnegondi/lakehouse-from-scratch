@@ -1,0 +1,48 @@
+# Mutation: replay.py Remove fold made a no-op (del files[path]; tombstones[path] = ts -> pass)
+# Command: uv run pytest tests/property/test_replay_model.py
+
+    @given(st.data())
+               ^^^
+tests/property/test_replay_model.py:157: in replay_of_the_decoded_log_equals_the_model
+    assert_matches(snap, len(self.log) - 1, self.states[-1])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+snap = Snapshot(version=2, timestamp_ms=1002, metadata=Metadata(table_id='t', schema=(Field(id=1, name='c1', type='string', n...'data/1.parquet': Add(path='data/1.parquet', size=0, stats=None)}), txns=mappingproxy({}), tombstones=mappingproxy({}))
+version = 2
+state = State(timestamp_ms=1002, metadata=Metadata(table_id='t', schema=(Field(id=1, name='c1', type='string', nullable=True),), next_field_id=2), files={}, tombstones={'data/1.parquet': 1002}, txns={})
+
+    def assert_matches(snap: Snapshot, version: int, state: State) -> None:
+        assert snap.version == version
+        assert snap.timestamp_ms == state.timestamp_ms
+        assert snap.protocol == Protocol(1, 1)
+        assert snap.metadata == state.metadata
+>       assert dict(snap.files) == state.files
+E       AssertionError: assert {'data/1.parq..., stats=None)} == {}
+E         
+E         Left contains 1 more item:
+E         {'data/1.parquet': Add(path='data/1.parquet', size=0, stats=None)}
+E         Use -v to get more diff
+E       Failing test case: <state machine>
+E       state = ReplayModel()
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       Draw 1: 0  # or any other generated value
+E       state.append(data=data(...), gap=1, n=1)
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       state.action_order_inside_a_commit_does_not_matter(rnd=HypothesisRandom(generated data))
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       state.action_order_inside_a_commit_does_not_matter(rnd=HypothesisRandom(generated data))
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       state.action_order_inside_a_commit_does_not_matter(rnd=HypothesisRandom(generated data))
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       Draw 2: ['data/1.parquet']  # or any other generated value
+E       state.remove_live(data=data(...), gap=1)
+E       state.replay_of_the_decoded_log_equals_the_model()
+E       state.teardown()
+E       Explanation:
+E           These lines were always and only run by failing test cases:
+E               /home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/replay.py:48
+
+tests/property/test_replay_model.py:46: AssertionError
+=========================== short test summary info ============================
+FAILED tests/property/test_replay_model.py::TestReplayModel::runTest - Assert...
+============================== 1 failed in 2.50s ===============================
