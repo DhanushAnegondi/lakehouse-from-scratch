@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterable
 
 import pyarrow as pa
 import pytest
@@ -23,8 +24,18 @@ def test_schema_to_arrow_sets_a_field_id_on_every_nested_field(rows: pa.Table) -
     assert schema.field("_cursor").metadata[FIELD_ID] == b"22"
 
 
-def test_arrow_round_trip_keeps_every_id() -> None:
-    assert schema_from_arrow(schema_to_arrow(FIXTURE_FIELDS)) == FIXTURE_FIELDS
+def arrow_ids(fields: Iterable[pa.Field]) -> list[tuple[str, bytes]]:
+    found: list[tuple[str, bytes]] = []
+    for field in fields:
+        found.append((field.name, field.metadata[FIELD_ID]))
+        if pa.types.is_struct(field.type):
+            found += arrow_ids(field.type.fields)
+    return found
+
+
+def test_schema_to_arrow_writes_each_fields_own_id_not_a_renumbering() -> None:
+    fields = (f(40, "s", (f(7, "x", "int64"), f(3, "y", "bool"))), f(12, "z", "string"))
+    assert arrow_ids(schema_to_arrow(fields)) == [("s", b"40"), ("x", b"7"), ("y", b"3"), ("z", b"12")]
 
 
 def test_schema_from_arrow_rejects_a_type_outside_the_closed_set() -> None:
@@ -50,14 +61,3 @@ def test_fixture_schema_wire_round_trip_keeps_nested_ids() -> None:
             ]
         },
     }
-
-
-def test_schema_equality_detects_a_changed_nested_id() -> None:
-    changed = (
-        *FIXTURE_FIELDS[:9],
-        f(16, "revision", (f(99, "old", "int64"), f(18, "new", "int64"))),
-        *FIXTURE_FIELDS[10:],
-    )
-    assert changed != FIXTURE_FIELDS
-    assert Metadata("t", changed, 100) != Metadata("t", FIXTURE_FIELDS, 100)
-    assert schema_to_arrow(changed) == schema_to_arrow(FIXTURE_FIELDS)

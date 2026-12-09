@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -17,6 +17,17 @@ class Snapshot:
     tombstones: Mapping[str, int]
 
 
+def in_order(commits: Iterable[tuple[Version, Commit]]) -> Iterator[tuple[Version, Commit]]:
+    ts = 0
+    for expected, (version, commit) in enumerate(commits):
+        if version != expected:
+            raise CorruptTable(f"expected version {expected}, found {version}")
+        if version > 0 and commit.info.timestamp_ms <= ts:
+            raise CorruptTable(f"version {version}: timestamp {commit.info.timestamp_ms} is not after {ts}")
+        ts = commit.info.timestamp_ms
+        yield version, commit
+
+
 def replay(commits: Iterable[tuple[Version, Commit]]) -> Snapshot:
     files: dict[str, Add] = {}
     txns: dict[str, Txn] = {}
@@ -24,11 +35,7 @@ def replay(commits: Iterable[tuple[Version, Commit]]) -> Snapshot:
     metadata: Metadata | None = None
     protocol: Protocol | None = None
     version, ts = Version(-1), 0
-    for expected, (version, commit) in enumerate(commits):
-        if version != expected:
-            raise CorruptTable(f"expected version {expected}, found {version}")
-        if version > 0 and commit.info.timestamp_ms <= ts:
-            raise CorruptTable(f"version {version}: timestamp {commit.info.timestamp_ms} is not after {ts}")
+    for version, commit in in_order(commits):
         ts = commit.info.timestamp_ms
         protocol = next((a for a in commit.actions if isinstance(a, Protocol)), protocol)
         if protocol is not None and protocol.min_reader_version > 1:

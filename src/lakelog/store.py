@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import random
+import stat
 import threading
 import time
 import uuid
@@ -42,8 +44,8 @@ def checked(key: str) -> str:
 
 
 def checked_prefix(prefix: str) -> str:
-    if directory := prefix.rpartition("/")[0]:
-        checked(directory)
+    if prefix:
+        checked(prefix.removesuffix("/"))
     return prefix
 
 
@@ -90,7 +92,7 @@ class LocalStore:
     def get(self, key: str) -> bytes:
         try:
             return (self.root / checked(key)).read_bytes()
-        except FileNotFoundError:
+        except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
             raise NotFound(key) from None
 
     def put(self, key: str, data: bytes) -> None:
@@ -104,15 +106,20 @@ class LocalStore:
 
     def list(self, prefix: str) -> list[ObjectInfo]:
         base = self.root / checked_prefix(prefix).rpartition("/")[0]
-        keys = sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file())
-        return [
-            ObjectInfo(key, (self.root / key).stat().st_mtime_ns // 1_000_000)
-            for key in keys
-            if key.startswith(prefix) and not key.startswith(f"{TMP}/")
-        ]
+        keys = sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*"))
+        found = (self._info(k) for k in keys if k.startswith(prefix) and not k.startswith(f"{TMP}/"))
+        return [info for info in found if info is not None]
 
     def delete(self, key: str) -> None:
-        (self.root / checked(key)).unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError, IsADirectoryError, NotADirectoryError):
+            (self.root / checked(key)).unlink()
+
+    def _info(self, key: str) -> ObjectInfo | None:
+        try:
+            found = (self.root / key).stat()
+        except FileNotFoundError:
+            return None
+        return ObjectInfo(key, found.st_mtime_ns // 1_000_000) if stat.S_ISREG(found.st_mode) else None
 
     def _write(self, key: str, data: bytes, publish: Callable[[Path, Path], None]) -> None:
         final = self.root / checked(key)
@@ -122,6 +129,7 @@ class LocalStore:
         try:
             with temp.open("wb") as f:
                 f.write(data)
+                f.flush()
                 os.fsync(f.fileno())
             publish(temp, final)
             directory = os.open(final.parent, os.O_RDONLY)
@@ -137,7 +145,8 @@ class S3Store:
     def __init__(self, client: S3Client, bucket: str, prefix: str) -> None:
         self.client = client
         self.bucket = bucket
-        self.prefix = prefix
+        root = prefix.strip("/")
+        self.prefix = f"{checked(root)}/" if root else ""
 
     def get(self, key: str) -> bytes:
         try:
@@ -154,19 +163,19 @@ class S3Store:
                 self.client.put_object(Bucket=self.bucket, Key=self._key(key), Body=data, IfNoneMatch="*")
                 return
             except ClientError as e:
-                status = e.response["ResponseMetadata"]["HTTPStatusCode"]
-                if status == 412:
+                if e.response["ResponseMetadata"]["HTTPStatusCode"] == 412:
                     raise VersionExists(key) from e
-                if status != 409 or attempt == S3_CONFLICT_RETRIES:
+                conflict = e.response.get("Error", {}).get("Code") == "ConditionalRequestConflict"
+                if not conflict or attempt == S3_CONFLICT_RETRIES:
                     raise
                 time.sleep(random.uniform(0, 0.05 * 2**attempt))
 
     def list(self, prefix: str) -> list[ObjectInfo]:
         pages = self.client.get_paginator("list_objects_v2").paginate(
-            Bucket=self.bucket, Prefix=f"{self.prefix}/{checked_prefix(prefix)}"
+            Bucket=self.bucket, Prefix=self.prefix + checked_prefix(prefix)
         )
         return [
-            ObjectInfo(o["Key"].removeprefix(f"{self.prefix}/"), int(o["LastModified"].timestamp() * 1000))
+            ObjectInfo(o["Key"].removeprefix(self.prefix), int(o["LastModified"].timestamp() * 1000))
             for page in pages
             for o in page.get("Contents", [])
         ]
@@ -175,4 +184,4 @@ class S3Store:
         self.client.delete_object(Bucket=self.bucket, Key=self._key(key))
 
     def _key(self, key: str) -> str:
-        return f"{self.prefix}/{checked(key)}"
+        return self.prefix + checked(key)

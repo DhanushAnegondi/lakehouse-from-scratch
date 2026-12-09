@@ -18,10 +18,10 @@ from lakelog.actions import (
     walk,
     wall_ms,
 )
-from lakelog.commit import Transaction, commit
+from lakelog.commit import Transaction, check_writable, commit
 from lakelog.errors import NotFound, SchemaMismatch
 from lakelog.log import data_key, list_versions, load_snapshot, new_data_path, read_commits
-from lakelog.replay import Snapshot
+from lakelog.replay import Snapshot, in_order
 from lakelog.store import ObjectStore
 
 
@@ -46,6 +46,7 @@ class Table:
 
     def append(self, data: pa.Table) -> Version:
         read = self.snapshot()
+        check_writable(read)
         schema = schema_to_arrow(read.metadata.schema)
         if data.schema != schema:
             raise SchemaMismatch(f"append schema differs from the table schema:\n{data.schema}\n!=\n{schema}")
@@ -68,5 +69,5 @@ class Table:
         return load_snapshot(self.store, self.path, version)
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
-        commits = read_commits(self.store, self.path, list_versions(self.store, self.path))
+        commits = in_order(read_commits(self.store, self.path, list_versions(self.store, self.path)))
         return [(v, c.info) for v, c in reversed(list(commits))]

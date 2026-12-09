@@ -1,7 +1,9 @@
 import os
+import stat
 import threading
 import time
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +11,7 @@ from pathlib import Path
 import boto3
 import pyarrow as pa
 import pytest
+from botocore.config import Config
 
 from lakelog.errors import NotFound, VersionExists
 from lakelog.store import LocalStore, MemoryStore, ObjectInfo, ObjectStore, S3Store
@@ -26,6 +29,7 @@ def minio_store() -> S3Store:
         aws_access_key_id="minioadmin",
         aws_secret_access_key="minioadmin",
         region_name="us-east-1",
+        config=Config(max_pool_connections=WRITERS),
     )
     bucket = f"contract-{uuid.uuid4().hex[:12]}"
     client.create_bucket(Bucket=bucket)
@@ -36,13 +40,7 @@ def minio_store() -> S3Store:
     params=[
         "memory",
         "local",
-        pytest.param(
-            "s3",
-            marks=[
-                pytest.mark.integration,
-                pytest.mark.skip(reason="S3Store is built in T20; this param runs on MinIO from then on"),
-            ],
-        ),
+        pytest.param("s3", marks=pytest.mark.integration),
     ]
 )
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> ObjectStore:
@@ -121,6 +119,28 @@ def test_a_key_that_is_absolute_or_climbs_raises_value_error(store: ObjectStore,
         store.put_if_absent(key, b"x")
     with pytest.raises(ValueError):
         store.get(key)
+    with pytest.raises(ValueError):
+        store.delete(key)
+    with pytest.raises(ValueError):
+        store.list(key)
+
+
+@pytest.mark.parametrize("prefix", ["/", "/t", "/t/", "..", "../", "t/..", "t/../", ".", "t//", "t/./a"])
+def test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error(store: ObjectStore, prefix: str) -> None:
+    with pytest.raises(ValueError):
+        store.list(prefix)
+
+
+def test_get_of_a_key_that_is_only_a_directory_raises_not_found_and_delete_leaves_it(
+    store: ObjectStore,
+) -> None:
+    store.put("t/a/b", b"x")
+    with pytest.raises(NotFound):
+        store.get("t/a")
+    with pytest.raises(NotFound):
+        store.get("t/a/b/c")
+    store.delete("t/a")
+    assert store.get("t/a/b") == b"x"
 
 
 def test_sixteen_racing_put_if_absent_calls_have_exactly_one_winner(store: ObjectStore) -> None:
@@ -165,3 +185,38 @@ def test_local_temp_dir_is_empty_after_a_lost_race(tmp_path: Path) -> None:
         store.put_if_absent("t/_log/00000000000000000000.json", b"second")
     tmp = tmp_path / ".lakelog-tmp"
     assert not tmp.exists() or list(tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize("write", ["put", "put_if_absent"])
+def test_local_write_fsyncs_the_temp_file_with_every_byte_in_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write: str
+) -> None:
+    data = b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":7}}\n'
+    synced_file_sizes: list[int] = []
+    fsync = os.fsync
+
+    def recording_fsync(fd: int) -> None:
+        info = os.fstat(fd)
+        if stat.S_ISREG(info.st_mode):
+            synced_file_sizes.append(info.st_size)
+        fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    getattr(LocalStore(tmp_path), write)("t/_log/00000000000000000000.json", data)
+    assert synced_file_sizes == [len(data)]
+
+
+def test_local_list_skips_a_file_deleted_while_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = LocalStore(tmp_path)
+    store.put("t/a", b"x")
+    store.put("t/b", b"x")
+    rglob = Path.rglob
+
+    def rglob_then_delete_a(self: Path, pattern: str) -> Iterator[Path]:
+        yield from rglob(self, pattern)
+        (tmp_path / "t" / "a").unlink()
+
+    monkeypatch.setattr(Path, "rglob", rglob_then_delete_a)
+    assert [o.key for o in store.list("t/")] == ["t/b"]

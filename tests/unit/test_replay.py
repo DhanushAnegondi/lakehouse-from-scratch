@@ -86,9 +86,15 @@ def test_latest_metadata_and_protocol_replace_the_previous_ones() -> None:
 
 
 def test_snapshot_mappings_are_read_only() -> None:
-    snap = replay(log(genesis(1000), commit(1001, Add("data/a", 1))))
+    commits = log(genesis(1000), commit(1001, Add("data/a", 1), Txn("a", 1)), commit(1002, Remove("data/a")))
+    snap = replay(commits)
     with pytest.raises(TypeError):
         snap.files["data/b"] = Add("data/b", 1)  # type: ignore[index]
+    with pytest.raises(TypeError):
+        snap.txns["b"] = Txn("b", 1)  # type: ignore[index]
+    with pytest.raises(TypeError):
+        snap.tombstones["data/a"] = 0  # type: ignore[index]
+    assert (dict(snap.txns), dict(snap.tombstones)) == ({"a": Txn("a", 1)}, {"data/a": 1002})
 
 
 def test_replaying_twice_gives_equal_snapshots() -> None:

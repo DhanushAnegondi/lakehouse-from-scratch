@@ -1,0 +1,97 @@
+# M1 fix round 1: RED, new and extended tests on the unchanged code (src/ at 627048b)
+$ uv run pytest -q --tb=line
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:130: Failed: DID NOT RAISE ValueError
+/usr/lib/python3.12/pathlib.py:1015: IsADirectoryError: [Errno 21] Is a directory: '/tmp/pytest-of-user/pytest-25/test_get_of_a_key_that_is_only1/t/a'
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:206: assert [0] == [72]
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py:206: assert [0] == [72]
+/usr/lib/python3.12/pathlib.py:842: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-user/pytest-25/test_local_list_skips_a_file_d0/t/a'
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/store.py:60: lakelog.errors.NotFound: t/_log/11111111111111111111.json
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py:85: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py:247: AssertionError: assert [ObjectInfo(k...796846825226)] == []
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py:268: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py:268: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py:268: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py:234: Failed: DID NOT RAISE CorruptTable
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/lib/python3.12/site-packages/botocore/stub.py:363: botocore.exceptions.UnStubbedResponseError: Error getting response stub for operation PutObject: Unexpected API Call: A call was made but no additional calls expected. Either the API Call was not stubbed or it was called multiple times.
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/lib/python3.12/site-packages/botocore/stub.py:403: botocore.exceptions.StubAssertionError: Error getting response stub for operation PutObject: Expected parameters:
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/lib/python3.12/site-packages/botocore/stub.py:403: botocore.exceptions.StubAssertionError: Error getting response stub for operation PutObject: Expected parameters:
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/lib/python3.12/site-packages/botocore/stub.py:403: botocore.exceptions.StubAssertionError: Error getting response stub for operation PutObject: Expected parameters:
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/lib/python3.12/site-packages/botocore/stub.py:403: botocore.exceptions.StubAssertionError: Error getting response stub for operation PutObject: Expected parameters:
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_s3_store.py:88: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_s3_store.py:88: Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_s3_store.py:88: Failed: DID NOT RAISE ValueError
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[memory-/]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[memory-/t]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[memory-..]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[memory-t/..]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[memory-.]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-/]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-/t]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-..]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-t/..]
+FAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-.]
+FAILED tests/contract/test_store_contract.py::test_get_of_a_key_that_is_only_a_directory_raises_not_found_and_delete_leaves_it[local]
+FAILED tests/contract/test_store_contract.py::test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put]
+FAILED tests/contract/test_store_contract.py::test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put_if_absent]
+FAILED tests/contract/test_store_contract.py::test_local_list_skips_a_file_deleted_while_listing
+FAILED tests/test_log.py::test_load_snapshot_ignores_foreign_keys_in_the_log_directory
+FAILED tests/test_table.py::test_create_with_an_empty_struct_raises_value_error_and_writes_nothing
+FAILED tests/test_table.py::test_append_refuses_a_table_with_a_newer_writer_version
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[gap]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[timestamp-goes-back]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[equal-timestamps]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[timestamp-as-string]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[timestamp-as-bool]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[timestamp-as-float]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[commit-id-null]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[operation-as-int]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[add-path-null-size-string]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[add-size-as-string]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[add-size-as-bool]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[add-stats-as-object]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[remove-path-as-int]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[reader-version-as-bool]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[txn-version-as-string]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[txn-cursor-as-int]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[nullable-as-string]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[field-id-as-bool]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[field-name-as-int]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[empty-struct]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[table-id-as-int]
+FAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[fields-as-object]
+FAILED tests/unit/test_s3_store.py::test_put_if_absent_raises_any_other_409_without_retrying
+FAILED tests/unit/test_s3_store.py::test_the_store_prefix_is_normalised_in_every_key_sent_to_s3[/lakelog/-lakelog/t/a]
+FAILED tests/unit/test_s3_store.py::test_the_store_prefix_is_normalised_in_every_key_sent_to_s3[a/b/-a/b/t/a]
+FAILED tests/unit/test_s3_store.py::test_the_store_prefix_is_normalised_in_every_key_sent_to_s3[-t/a]
+FAILED tests/unit/test_s3_store.py::test_the_store_prefix_is_normalised_in_every_key_sent_to_s3[/-t/a]
+FAILED tests/unit/test_s3_store.py::test_a_store_prefix_with_an_empty_or_climbing_segment_raises_value_error[a//b]
+FAILED tests/unit/test_s3_store.py::test_a_store_prefix_with_an_empty_or_climbing_segment_raises_value_error[a/../b]
+FAILED tests/unit/test_s3_store.py::test_a_store_prefix_with_an_empty_or_climbing_segment_raises_value_error[.]
+47 failed, 151 passed, 28 deselected in 35.29s

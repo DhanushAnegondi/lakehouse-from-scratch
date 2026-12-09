@@ -8,9 +8,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from lakelog.actions import Add, Protocol, Remove, Version, encode_commit
+from lakelog.actions import Add, Commit, Protocol, Remove, Version, encode_commit
 from lakelog.commit import Transaction, commit
-from lakelog.errors import NotFound, SchemaMismatch, UnsupportedProtocol, VersionExists
+from lakelog.errors import CorruptTable, NotFound, SchemaMismatch, UnsupportedProtocol, VersionExists
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
 from tests.builders import FIXTURE_FIELDS, Clock, log_keys, put_commit
@@ -80,6 +80,13 @@ def test_create_with_an_unsupported_type_raises_value_error_and_writes_nothing()
     assert store.list("wiki/") == []
 
 
+def test_create_with_an_empty_struct_raises_value_error_and_writes_nothing() -> None:
+    store = MemoryStore()
+    with pytest.raises(ValueError):
+        Table.create(store, "wiki", pa.schema([("x", pa.int64()), ("s", pa.struct([]))]))
+    assert store.list("wiki/") == []
+
+
 def test_open_of_a_missing_table_raises_not_found() -> None:
     with pytest.raises(NotFound):
         Table.open(MemoryStore(), "wiki")
@@ -142,7 +149,7 @@ def test_appended_parquet_footer_carries_nested_field_ids(rows: pa.Table) -> Non
     assert footer.field("_cursor").metadata[b"PARQUET:field_id"] == b"22"
 
 
-def other_columns(rows: pa.Table) -> pa.Table:
+def other_columns(_: pa.Table) -> pa.Table:
     return pa.table({"x": pa.array([1], pa.int64())})
 
 
@@ -237,3 +244,26 @@ def test_append_refuses_a_table_with_a_newer_writer_version(rows: pa.Table) -> N
     with pytest.raises(UnsupportedProtocol):
         table.append(rows.slice(0, 4))
     assert log_keys(store, "wiki") == before
+    assert store.list("wiki/data/") == []
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        {1: build_commit(1001), 3: build_commit(1003)},
+        {1: build_commit(999)},
+        {1: build_commit(1000)},
+    ],
+    ids=["gap", "timestamp-goes-back", "equal-timestamps"],
+)
+def test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table(
+    rows: pa.Table, later: dict[int, Commit]
+) -> None:
+    store = MemoryStore()
+    table = Table.create(store, "wiki", rows.schema, clock=Clock(1000))
+    for version, c in later.items():
+        put_commit(store, "wiki", version, c)
+    with pytest.raises(CorruptTable):
+        table.snapshot()
+    with pytest.raises(CorruptTable):
+        table.history()

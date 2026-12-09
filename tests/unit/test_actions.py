@@ -169,6 +169,81 @@ def test_decode_raises_corrupt_table(data: bytes) -> None:
         decode_commit(data)
 
 
+def metadata_line(field: str, table_id: str = '"t"', next_field_id: str = "2") -> bytes:
+    return (
+        f'{{"metadata":{{"next_field_id":{next_field_id},"schema":{{"fields":[{field}]}},'
+        f'"table_id":{table_id}}}}}\n'
+    ).encode()
+
+
+STRING_FIELD = '{"id":1,"name":"a","nullable":true,"type":"string"}'
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":"1000"}}\n',
+        b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":true}}\n',
+        b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":7.0}}\n',
+        b'{"commit_info":{"commit_id":null,"operation":"append","timestamp_ms":7}}\n',
+        b'{"commit_info":{"commit_id":"k","operation":1,"timestamp_ms":7}}\n',
+        INFO + b'{"add":{"path":null,"size":"big"}}\n',
+        INFO + b'{"add":{"path":"data/a","size":"1"}}\n',
+        INFO + b'{"add":{"path":"data/a","size":false}}\n',
+        INFO + b'{"add":{"path":"data/a","size":1,"stats":{}}}\n',
+        INFO + b'{"remove":{"path":7}}\n',
+        INFO + b'{"protocol":{"min_reader_version":"1","min_writer_version":1}}\n',
+        INFO + b'{"protocol":{"min_reader_version":true,"min_writer_version":1}}\n',
+        INFO + b'{"txn":{"app_id":"a","version":"1"}}\n',
+        INFO + b'{"txn":{"app_id":"a","version":1,"cursor":5}}\n',
+        INFO + metadata_line('{"id":1,"name":"a","nullable":"false","type":"string"}'),
+        INFO + metadata_line('{"id":true,"name":"a","nullable":true,"type":"string"}'),
+        INFO + metadata_line('{"id":1,"name":5,"nullable":true,"type":"string"}'),
+        INFO + metadata_line('{"id":1,"name":"s","nullable":true,"type":{"struct":[]}}'),
+        INFO + metadata_line('{"id":1,"name":"s","nullable":true,"type":{"struct":{"x":1}}}'),
+        INFO + metadata_line(STRING_FIELD, table_id="7"),
+        INFO + metadata_line(STRING_FIELD, next_field_id='"2"'),
+        INFO + b'{"metadata":{"next_field_id":2,"schema":{"fields":{}},"table_id":"t"}}\n',
+    ],
+    ids=[
+        "timestamp-as-string",
+        "timestamp-as-bool",
+        "timestamp-as-float",
+        "commit-id-null",
+        "operation-as-int",
+        "add-path-null-size-string",
+        "add-size-as-string",
+        "add-size-as-bool",
+        "add-stats-as-object",
+        "remove-path-as-int",
+        "reader-version-as-string",
+        "reader-version-as-bool",
+        "txn-version-as-string",
+        "txn-cursor-as-int",
+        "nullable-as-string",
+        "field-id-as-bool",
+        "field-name-as-int",
+        "empty-struct",
+        "struct-as-object",
+        "table-id-as-int",
+        "next-field-id-as-string",
+        "fields-as-object",
+    ],
+)
+def test_decode_of_a_wrongly_typed_value_raises_corrupt_table(data: bytes) -> None:
+    with pytest.raises(CorruptTable):
+        decode_commit(data)
+
+
+def test_decode_accepts_null_for_optional_stats_and_cursor() -> None:
+    data = (
+        INFO
+        + b'{"add":{"path":"data/a","size":1,"stats":null}}\n'
+        + b'{"txn":{"app_id":"a","version":1,"cursor":null}}\n'
+    )
+    assert decode_commit(data) == Commit(CommitInfo(7, "append", "k"), (Add("data/a", 1), Txn("a", 1)))
+
+
 def test_decode_checks_the_reader_version_before_decoding_any_other_action() -> None:
     newer = (
         INFO + b'{"metadata":{"next_field_id":2,"schema":{"fields":[{"id":1,"name":"d","nullable":true,'

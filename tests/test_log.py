@@ -32,6 +32,7 @@ def test_load_snapshot_ignores_foreign_keys_in_the_log_directory() -> None:
     store.put("t/_log/00000000000000000001.json.tmp", b"garbage")
     store.put("t/_log/x.json.tmp", b"garbage")
     store.put("t/_log/1.json", b"garbage")
+    store.put(f"t/_log/{'\u0661' * 20}.json", b"garbage")
     assert load_snapshot(store, "t").version == 0
 
 

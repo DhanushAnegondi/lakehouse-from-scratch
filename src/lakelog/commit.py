@@ -15,12 +15,17 @@ class Transaction:
     operation: str
 
 
-def commit(store: ObjectStore, root: str, txn: Transaction, clock: Clock) -> Version:
-    read = txn.read
-    if read is not None and read.protocol.min_writer_version > 1:
+def check_writable(read: Snapshot) -> None:
+    if read.protocol.min_writer_version > 1:
         raise UnsupportedProtocol(
             f"table needs writer version {read.protocol.min_writer_version}; lakelog writes 1"
         )
+
+
+def commit(store: ObjectStore, root: str, txn: Transaction, clock: Clock) -> Version:
+    read = txn.read
+    if read is not None:
+        check_writable(read)
     live = {} if read is None else read.files
     for action in txn.actions:
         if isinstance(action, Remove) and action.path not in live:

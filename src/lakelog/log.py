@@ -7,7 +7,7 @@ from lakelog.errors import CorruptTable, NotFound
 from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
 
-COMMIT_NAME = re.compile(r"\d{20}\.json")
+COMMIT_NAME = re.compile(r"[0-9]{20}\.json")
 
 
 def commit_key(root: str, version: int) -> str:

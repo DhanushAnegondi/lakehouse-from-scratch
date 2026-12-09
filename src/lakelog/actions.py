@@ -6,7 +6,7 @@ import json
 import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any, Literal, NewType, cast, get_args
+from typing import Any, Literal, NewType, cast, get_args, get_type_hints
 
 import pyarrow as pa
 
@@ -30,8 +30,10 @@ class Field:
     nullable: bool
 
     def __post_init__(self) -> None:
-        if not isinstance(self.type, tuple) and self.type not in PRIMITIVES:
-            raise ValueError(f"field {self.name!r}: type {self.type!r} is not one of {PRIMITIVES}")
+        if self.type == () or (not isinstance(self.type, tuple) and self.type not in PRIMITIVES):
+            raise ValueError(
+                f"field {self.name!r}: type {self.type!r} is not a non-empty struct or in {PRIMITIVES}"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,24 +177,42 @@ def _tagged(line: bytes) -> tuple[str, Any]:
     return tag, body
 
 
+def _typed(value: Any, *types: type) -> Any:
+    if type(value) not in types:
+        raise ValueError(f"{value!r} is not {' | '.join(t.__name__ for t in types)}")
+    return value
+
+
+HINTS: dict[type, dict[str, Any]] = {
+    cls: get_type_hints(cls) for cls in (Add, Remove, Protocol, Txn, CommitInfo)
+}
+
+
 def _flat[T: Add | Remove | Protocol | Txn | CommitInfo](cls: type[T], body: Any) -> T:
-    return cls(**{f.name: body[f.name] for f in dataclasses.fields(cls) if f.name in body})
+    hints = HINTS[cls]
+    return cls(
+        **{
+            name: _typed(body[name], *(get_args(hints[name]) or (hints[name],)))
+            for name in hints
+            if name in _typed(body, dict)
+        }
+    )
 
 
 def _field(d: Any) -> Field:
-    kind = d["type"]
+    kind = _typed(d["type"], str, dict)
     return Field(
-        d["id"],
-        d["name"],
-        tuple(map(_field, kind["struct"])) if isinstance(kind, dict) else kind,
-        d["nullable"],
+        _typed(d["id"], int),
+        _typed(d["name"], str),
+        tuple(map(_field, _typed(kind["struct"], list))) if isinstance(kind, dict) else kind,
+        _typed(d["nullable"], bool),
     )
 
 
 def _action(tag: str, body: Any) -> Action | Unknown:
     if tag == "metadata":
-        schema = tuple(map(_field, body["schema"]["fields"]))
-        return Metadata(body["table_id"], schema, body["next_field_id"])
+        schema = tuple(map(_field, _typed(body["schema"]["fields"], list)))
+        return Metadata(_typed(body["table_id"], str), schema, _typed(body["next_field_id"], int))
     return _flat(FLAT[tag], body) if tag in FLAT else Unknown(tag)
 
 
