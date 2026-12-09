@@ -111,7 +111,7 @@ def test_list_omits_deleted_keys(store: ObjectStore) -> None:
     assert [o.key for o in store.list("t/")] == ["t/b"]
 
 
-@pytest.mark.parametrize("key", ["/t/a", "t/../a", "../a", "t/./../../a"])
+@pytest.mark.parametrize("key", ["/t/a", "t/../a", "../a", "t/./../../a", ".lakelog-tmp/a", "t/a\x00b"])
 def test_a_key_that_is_absolute_or_climbs_raises_value_error(store: ObjectStore, key: str) -> None:
     with pytest.raises(ValueError):
         store.put(key, b"x")

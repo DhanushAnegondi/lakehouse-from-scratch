@@ -38,8 +38,9 @@ class ObjectStore(Protocol):
 
 
 def checked(key: str) -> str:
-    if any(part in ("", ".", "..") for part in key.split("/")):
-        raise ValueError(f"key {key!r} must be relative with no empty, '.' or '..' segment")
+    parts = key.split("/")
+    if any(part in ("", ".", "..") for part in parts) or parts[0] == TMP or "\x00" in key:
+        raise ValueError(f"key {key!r} must be relative, not under {TMP}, without NUL or '', '.', '..' parts")
     return key
 
 

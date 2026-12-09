@@ -242,6 +242,34 @@ def test_decode_of_a_wrongly_typed_value_raises_corrupt_table(data: bytes) -> No
         decode_commit(data)
 
 
+@pytest.mark.parametrize(
+    "action",
+    [
+        lambda: Add("_log/00000000000000000000.json", 1),
+        lambda: Add("x.parquet", 1),
+        lambda: Remove("other/x.parquet"),
+        lambda: Add("data/a\x00b", 1),
+        lambda: Add("data/a", -1),
+        lambda: Txn("ingest", -1),
+        lambda: Protocol(0, 1),
+        lambda: f(0, "x", "int64"),
+    ],
+    ids=[
+        "add-log-file",
+        "add-outside-data",
+        "remove-outside-data",
+        "nul",
+        "neg-size",
+        "neg-txn",
+        "protocol-0",
+        "id-0",
+    ],
+)
+def test_an_action_value_out_of_range_raises_value_error(action: Any) -> None:
+    with pytest.raises(ValueError):
+        action()
+
+
 def test_decode_accepts_null_for_optional_stats_and_cursor() -> None:
     data = (
         INFO

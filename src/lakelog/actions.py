@@ -30,6 +30,8 @@ class Field:
     nullable: bool
 
     def __post_init__(self) -> None:
+        if self.id < 1:
+            raise ValueError(f"field {self.name!r}: id {self.id} must be at least 1")
         if self.type == () or (not isinstance(self.type, tuple) and self.type not in PRIMITIVES):
             raise ValueError(
                 f"field {self.name!r}: type {self.type!r} is not a non-empty struct or in {PRIMITIVES}"
@@ -37,8 +39,9 @@ class Field:
 
 
 def _inside_table(path: str) -> None:
-    if any(part in ("", ".", "..") for part in path.split("/")):
-        raise ValueError(f"path {path!r} must be relative with no empty, '.' or '..' segment")
+    parts = path.split("/")
+    if parts[0] != "data" or len(parts) < 2 or any(p in ("", ".", "..") for p in parts) or "\x00" in path:
+        raise ValueError(f"path {path!r} must be data/<name> with no NUL, empty, '.' or '..' segment")
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +52,8 @@ class Add:
 
     def __post_init__(self) -> None:
         _inside_table(self.path)
+        if self.size < 0:
+            raise ValueError(f"add {self.path!r}: size {self.size} is negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,12 +84,20 @@ class Protocol:
     min_reader_version: int
     min_writer_version: int
 
+    def __post_init__(self) -> None:
+        if min(self.min_reader_version, self.min_writer_version) < 1:
+            raise ValueError(f"protocol versions must be at least 1: {self}")
+
 
 @dataclass(frozen=True, slots=True)
 class Txn:
     app_id: str
     version: int
     cursor: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.version < 0:
+            raise ValueError(f"txn {self.app_id!r}: version {self.version} is negative")
 
 
 @dataclass(frozen=True, slots=True)
