@@ -3,20 +3,13 @@
 Rewrite in place at every stage end. 8 KB max. History goes in `ledger/<date>/logs.md`.
 
 ## Status
-- M0 done (commit 6afaeca): tooling, plan, ledger, scaffold, premise test (412 on MinIO), source cards, data fixture.
-- M1: T10 design written (`docs/design/01-log.md`). Under review by data-reviewer (Opus) and Gemini 4 Neon.
-- next: fold the review findings into the design, then T11 (RED tests) and T12 (build).
+- M0 done. M1 on branch `m1-log-replay` (HEAD 71b81ee): 239 unit/property tests + 30 MinIO integration tests green.
+- M1 review: Neon REJECT (2 blockers) -> 3-round fix-and-verify workflow -> round 4 hardening. Neon re-review of HEAD running.
+- next: on Neon APPROVE, merge `m1-log-replay` into main. Then M2 (T20 is mostly done already: S3Store runs in `make it`; T21 conflict checker on Fable).
 
 ## Tests
-- `make check` green (1 unit test). `make it` green (2 MinIO premise tests).
-
-## Findings
-- Official MinIO images are withdrawn; using pgsty/minio pinned by digest (D-011).
+- `make check`: 239 passed. `make it`: 30 passed (26 S3 contract cases + 2 premise + 2 new).
 
 ## Waiting on the user
-- Add `lakehouse-from-scratch` to the GitHub App installation (push 403, E-005). The repo exists and is empty.
+- GitHub push returns 403: add `lakehouse-from-scratch` to the GitHub App installation's repository access (E-005).
 - Confirm the README template (D-005).
-
-## U-turns
-
-## Dead ends

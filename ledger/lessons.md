@@ -16,3 +16,14 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 - Pattern: The pre-commit hook ran ruff only on staged files; `make check` (whole tree, including a ruff format of Markdown code blocks) ran only at pre-push. Commit c0dccba's first version was red and was caught before push and amended.
 - Why: Hook scope (staged files) differed from the gate scope (whole tree).
 - Check now: `make check` runs at pre-commit **and** pre-push. `docs/` is excluded from ruff because it holds no project code.
+
+## L-004 (2026-12-09) A green suite is not evidence of correctness; mutation runs are
+- Pattern: M1 shipped with 136 green tests, yet a 0-byte durability bug, an unchecked trust boundary and 4 untested checks survived.
+- Why: The tests were derived from the design's happy-path cases. Nothing exercised durability or hostile input.
+- Check now: Every milestone ends with a fix-and-verify loop (durability, boundary and test-strength lenses, plus mutations) and a Neon review.
+  A milestone merges only when mutations that survive `make test` are caught by `make it` (which CI runs).
+
+## L-005 (2026-12-09) Different reviewers find different bugs; never skip the cross-vendor lane
+- Neon alone found fsync-before-flush. Opus alone found the surviving delete mutation and the untested S3Store. The Opus verifiers
+  alone found the duplicate-JSON-key drop and the gap-in-target mutation.
+- Check now: PLAN section 5 review tasks always include Neon plus at least one Claude reviewer with a different lens.

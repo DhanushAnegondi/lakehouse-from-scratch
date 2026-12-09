@@ -2,6 +2,22 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-024 (2026-12-09) M1 hardening rules (from the fix-and-verify rounds)
+- `delete` of a directory path is a silent no-op on every store, consistent with "delete of a missing key is fine". `get` on a directory raises `NotFound`.
+- `schema_from_arrow` renumbers ids by design. The round-trip test checks that `schema_to_arrow` writes each field's own id.
+- Keys under `.lakelog-tmp` and keys containing NUL are rejected on every store (reserved temp space, one key grammar).
+- Add and Remove paths must be `data/<name>`, so a log cannot point a table at its own commit files. Ranges: size >= 0, txn version >= 0,
+  protocol >= 1, field id >= 1.
+- Duplicate JSON keys in a commit line raise `CorruptTable` (last-wins would silently drop an action).
+- `history()` shares replay's validation lazily; on an empty log it raises `CorruptTable` while `snapshot()` raises `NotFound` (accepted edge case).
+
+## D-023 (2026-12-09) M1 build choices (T12, python-agent, Opus)
+- `load_snapshot(v)` raises `CorruptTable` when v falls inside a gap; otherwise it would silently return v-1.
+- Keys with empty or `.` segments are rejected in every store, so Memory and Local agree on what a key is.
+- `S3Store.list` relies on S3's lexicographic key order (no client-side sort). Unverified until T20.
+- `MemoryStore(clock=)` deferred to M6 (added later as a defaulted parameter).
+- Open items handed to the T13 review: `decode_commit` does not type-check values; `append` writes the data file before the writer-version gate fires (leaves an orphan).
+
 ## D-022 (2026-12-09) M1 design rulings after two reviews (orchestrator)
 Sources: docs/evidence/m1/review-design-neon.md (Gemini 4 Neon) and review-design-opus.md (data-reviewer, Opus). Both returned APPROVE WITH CHANGES.
 - A. `S3Store.put_if_absent` always raises `VersionExists` on a 412; `commit()` resolves its own retried write through

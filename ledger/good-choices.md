@@ -17,3 +17,10 @@ Choices that paid off, with the evidence. Newest on top.
 - The data-reviewer settled two disputes by running code: 16 threads x 200 and 16 processes x 30 races on `os.link`
   (0 torn reads, 0 leftover temp files), and JSON vs IPC schema size and speed.
 - Principle: poteto "a fork you could settle by running something: prototype it".
+
+## G-004 (2026-12-09) Lens-split adversarial verification loop (Workflow)
+- Builder then 3 verifiers (durability, trust boundary, test strength), looped until no blocking findings or surviving mutations.
+  It converged in 3 rounds. Over 90 mutations ran, and the final round caught every one (S3-only ones via `make it`).
+- Real attack evidence: 16 processes racing with SIGKILLed writers gave 0 torn reads across ~15.7k reads; 8-process append races on
+  Local and MinIO gave 120/120 contiguous versions; a lost S3 ACK was resolved through `commit_id`.
+- Evidence: docs/evidence/m1/workflow-fix-verify.md.
