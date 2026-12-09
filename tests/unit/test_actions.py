@@ -323,3 +323,9 @@ def test_decode_of_a_pathologically_nested_commit_raises_corrupt_table(data: byt
 def test_decode_of_an_action_path_outside_the_table_raises_corrupt_table(action: str, path: str) -> None:
     with pytest.raises(CorruptTable):
         decode_commit(INFO + action.format(path).encode() + b"\n")
+
+
+@pytest.mark.parametrize("next_field_id", [0, -5])
+def test_metadata_needs_a_positive_next_field_id_even_with_no_fields(next_field_id: int) -> None:
+    with pytest.raises(ValueError):
+        Metadata(table_id="t", schema=(), next_field_id=next_field_id)

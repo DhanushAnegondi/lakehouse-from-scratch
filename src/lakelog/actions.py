@@ -75,7 +75,7 @@ class Metadata:
         structs = [self.schema, *(f.type for f in walk(self.schema) if isinstance(f.type, tuple))]
         if _has_duplicates(ids) or any(_has_duplicates([f.name for f in s]) for s in structs):
             raise ValueError(f"schema has a duplicate field id or a duplicate name in one struct: {ids}")
-        if any(i >= self.next_field_id for i in ids):
+        if self.next_field_id < 1 or any(i >= self.next_field_id for i in ids):
             raise ValueError(f"field ids {ids} must all be below next_field_id {self.next_field_id}")
 
 

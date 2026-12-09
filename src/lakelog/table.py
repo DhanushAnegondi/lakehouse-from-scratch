@@ -73,8 +73,12 @@ class Table:
     def history(self) -> list[tuple[Version, CommitInfo]]:
         seen: list[tuple[Version, CommitInfo]] = []
 
+        versions = list_versions(self.store, self.path)
+        if not versions:
+            raise NotFound(f"no commits under {self.path}/_log/")
+
         def recorded() -> Iterator[tuple[Version, Commit]]:
-            for version, c in read_commits(self.store, self.path, list_versions(self.store, self.path)):
+            for version, c in read_commits(self.store, self.path, versions):
                 seen.append((version, c.info))
                 yield version, c
 

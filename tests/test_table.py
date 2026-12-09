@@ -286,3 +286,14 @@ def test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table(log: dict[i
         table.snapshot()
     with pytest.raises(CorruptTable):
         table.history()
+
+
+def test_history_of_a_log_deleted_after_open_raises_not_found_like_snapshot(tmp_path: Path) -> None:
+    store = LocalStore(tmp_path)
+    table = Table.create(store, "t", pa.schema([("x", pa.int64())]))
+    for info in store.list("t/_log/"):
+        store.delete(info.key)
+    with pytest.raises(NotFound):
+        table.snapshot()
+    with pytest.raises(NotFound):
+        table.history()
