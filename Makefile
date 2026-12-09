@@ -1,0 +1,30 @@
+.PHONY: setup fmt lint type test check up down it
+
+setup:
+	uv sync --locked
+	uv run pre-commit install
+
+fmt:
+	uv run ruff check --fix .
+	uv run ruff format .
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+type:
+	uv run mypy
+
+test:
+	uv run pytest
+
+check: lint type test
+
+up:
+	docker compose up -d --wait
+
+down:
+	docker compose down -v
+
+it:
+	uv run pytest -m integration

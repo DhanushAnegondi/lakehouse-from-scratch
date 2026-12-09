@@ -1,0 +1,44 @@
+[project]
+name = "lakelog"
+version = "0.1.0"
+description = "A mini Delta Lake table format: a JSON commit log over Parquet files on object storage."
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.44.21",
+    "pyarrow>=26.0.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.0,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "boto3-stubs[s3]>=1.44.21",
+    "duckdb>=2.0.1",
+    "hypothesis>=6.170.35",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-m", "not integration and not chaos"]
+markers = [
+    "integration: needs MinIO running (make up)",
+    "chaos: fault-injection scenarios, slow",
+]
+timeout = 60
