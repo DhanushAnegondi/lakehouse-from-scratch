@@ -133,7 +133,7 @@ goal, the owned paths and the done-when check, and ends with the agent-contract 
 
 | # | Task | Agent | Skills | Model | Done when |
 |---|---|---|---|---|---|
-| T20 | `S3Store.put_if_absent` with `IfNoneMatch="*"`, and `LocalStore` with `O_EXCL` | `python-agent` | `python-standards`, `principle-make-operations-idempotent` | Opus | Integration test on MinIO: two puts, exactly one 412 |
+| T20 | `S3Store.put_if_absent` with `IfNoneMatch="*"` (LocalStore already uses temp file + `os.link`, D-014) | `python-agent` | `python-standards`, `principle-make-operations-idempotent` | Opus | Integration test on MinIO: two puts, exactly one 412 |
 | T21 | Conflict checker: blind append, delete-delete, read-predicate vs new adds, metadata and protocol; WriteSerializable by default | `python-agent` | `principle-model-the-domain`, `statechart`, `interrogate` | **Fable** | Table-driven tests: a rule matrix with hand-derived verdicts |
 | T22 | Bounded retry with jitter and rebase onto winners; monotonic timestamp | `python-agent` | `principle-fix-root-causes`, `de-design-principles` | Opus | 16 writers x 500 commits on MinIO: every version once, no lost add |
 | T23 | Idempotent writer: `Txn(app_id, version)` skip | `etl-developer` | `pipeline-design-patterns`, `principle-make-operations-idempotent` | Opus | Replaying a batch twice leaves the table unchanged |

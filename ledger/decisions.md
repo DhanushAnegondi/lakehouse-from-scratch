@@ -2,6 +2,36 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-022 (2026-12-09) M1 design rulings after two reviews (orchestrator)
+Sources: docs/evidence/m1/review-design-neon.md (Gemini 4 Neon) and review-design-opus.md (data-reviewer, Opus). Both returned APPROVE WITH CHANGES.
+- A. `S3Store.put_if_absent` always raises `VersionExists` on a 412; `commit()` resolves its own retried write through
+  `commit_id`. Why: all stores share one contract (Neon #1).
+- B. Schema is a readable JSON field list with a closed type set, ids on every field (nested too), and `next_field_id`.
+  **Overturns D-015.** Why: "debuggable with cat" (D-002), equality that sees ids, and a cost of about 14 lines (Opus #4, #5; Neon #2, #5).
+- C. Unknown action -> `Unknown(tag)`; `UnsupportedProtocol` on the reader and writer sides (Opus #1, Neon #4).
+- D. `list()` returns `(key, mtime_ms)` from storage time, so vacuum can age orphans without trusting writer clocks (Opus #2).
+- E. `Txn.version` = the job's batch counter, plus an optional `cursor`. **Why: the real fixture shows `meta.offset` going backward**,
+  so using it as the version would silently skip batches (Opus #3).
+- F. LocalStore hygiene: uuid4 temp names, `finally: unlink`, directory fsync, missing dir -> `[]` (both reviews).
+- G to K. `operation: str`; `read_predicate` for M2; tombstone rules; strictly increasing timestamps checked in replay; crash table; at-least-once until T23.
+
+## D-013..D-021 (2026-12-09) M1 design gate proposals (T10, data-architect, Opus). Status: under review
+Full text is in `docs/design/01-log.md`. Each entry is proposed and becomes final after the data-reviewer gate and the Neon review.
+- D-013 ADR-001: one JSON commit per version plus a Parquet checkpoint every 10 commits, not a manifest tree.
+  Estimated: 2.2 vs 4 requests per commit; 12 vs 102 requests per snapshot load at 10k commits. One-way door.
+  Reverse trigger: snapshot load over 2 s after M3.
+- D-014 `LocalStore.put_if_absent`: temp file, fsync, `os.link`, then fsync of the directory. `O_EXCL` was rejected
+  because a reader could see a partial file and a crash would leave a broken commit owning its version.
+- D-015 Schema as base64 Arrow IPC with `PARQUET:field_id`. **Challenged by the orchestrator:** it undercuts
+  "debuggable with cat". Sent to the reviewers.
+- D-016 Removing a never-added path: a no-op in replay (Delta rule), a `ValueError` in the writer.
+- D-017 One commit cannot touch a path twice or carry 2 Metadata, 2 Protocol, or 2 Txn for one app.
+- D-018 S3: on a 412, read back and compare bytes (`commit_id`), since botocore may have retried our own
+  successful PUT. On a 409, retry the same PUT up to 3 times.
+- D-019 Flat `data/<uuid>.parquet` with no partition folders. `wiki` is skewed (commonswiki is 196 of 300 events), and stats prune instead.
+- D-020 Modules: `snapshot.py` merged into `replay.py`; `log.py` and `errors.py` added; `commit.py` is the seam M2 plugs into.
+- D-021 snake_case wire keys: lakelog is knowingly not Delta-compatible.
+
 ## D-012 (2026-12-09) CI runs the same `make up` / `make it` as local
 - Pick: CI starts MinIO through docker compose with `--wait` instead of a raw `docker run`. Ruff and mypy run as
   local `uv run` hooks, so there is one tool version (from `uv.lock`). Actions are pinned to commit SHAs, and

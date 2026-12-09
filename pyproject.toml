@@ -26,6 +26,7 @@ dev = [
 
 [tool.ruff]
 line-length = 110
+extend-exclude = ["docs"]  # design docs and verbatim captured prototypes are not project code
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

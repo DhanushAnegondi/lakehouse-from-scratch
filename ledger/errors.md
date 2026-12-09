@@ -2,6 +2,14 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-005 (2026-12-09) Cannot create the GitHub repo from this session
+- Symptom: `gh repo create` -> `does not have the correct permissions to execute CreateRepository`.
+- Root cause: The session token is a GitHub App user token (`ghu_`) without repo-creation scope.
+- Fix: The user created the empty public repo.
+- Follow-up: `git push` -> 403, although `permissions.push` is true. Root cause: a GitHub App user token can write only to
+  repos in the App's installation; the new repo is not in it. **Waiting on the user** to add the repo to the App's
+  repository access. Commits stay local and green until then.
+
 ## E-004 (2026-12-09) `uvx` not on PATH with uv 0.12.0
 - Fix: use `uv tool run`. Check: none needed; noted for agents.
 
