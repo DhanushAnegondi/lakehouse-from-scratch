@@ -1,0 +1,761 @@
+{
+  "summary": "Fix M1 review findings test-first, then adversarially verify with diverse lenses until no blocking findings remain",
+  "agentCount": 12,
+  "logs": [
+    "round 1: 6 blocking/should-fix findings, 0 surviving mutations",
+    "round 2: 4 blocking/should-fix findings, 4 surviving mutations",
+    "round 3: 1 blocking/should-fix findings, 3 surviving mutations"
+  ],
+  "result": [
+    {
+      "round": 1,
+      "fix": {
+        "fixed": [
+          "F1 store.py LocalStore._write: f.flush() before os.fsync. New test test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put|put_if_absent] fails on the old code (fsync saw [0], expected [72]) and passes now.",
+          "F2 actions.py: new _typed() helper and a HINTS table (get_type_hints) give exact type checks in _flat, _field and _action (int but not bool, str, str|None, bool, dict, list). Wrong types raise ValueError, which becomes CorruptTable. 22 decode cases added (string or bool timestamp, nullable \"false\", path null with size \"big\", and others), plus a test that null stays legal for the optional stats and cursor.",
+          "F3 commit.py: new check_writable(read), called by commit() and by Table.append right after its snapshot and before the Parquet put. The writer-gate test now also asserts store.list('wiki/data/') == [].",
+          "F4 store.py checked_prefix: allows '' and one trailing '/' and runs checked() on the rest, so '/', '/a', '..', 'a/..', '.', 't//' raise ValueError. The traversal contract test now also covers delete and list, and a new prefix test covers 10 bad prefixes. The review's surviving mutation (drop checked() in delete) is now killed: 8 tests fail.",
+          "F5 replay.py: version and timestamp checks moved into an in_order() generator that replay() and Table.history() both use. history() raises CorruptTable on a gap, a timestamp that goes back, and equal timestamps.",
+          "F6 S3Store retries only when Error.Code == 'ConditionalRequestConflict' and re-raises any other 409 at once. The prefix is stripped of '/' and validated with checked(), and an empty prefix gives no leading '/'. Covered by new tests/unit/test_s3_store.py, which uses botocore Stubber to assert the exact Key and Prefix sent to S3.",
+          "F7 Removed the stale 'until T20' skip, so the s3 param runs under the integration marker (and the MinIO client got max_pool_connections=16). make it ran 26 S3 contract cases plus the 2 premise tests: 28 passed, 3 repeat runs all green. They exposed no new bug.",
+          "F8 log.py uses [0-9]{20} (test: an Arabic-Indic-digit name is ignored). LocalStore.list does one stat per path through _info() and skips a file deleted mid-listing. LocalStore.get on a directory, or on a path below a file, raises NotFound. Empty struct is rejected in Field.__post_init__, so Table.create raises ValueError and writes nothing. test_schema checks that schema_to_arrow writes each field's own non-sequential id. The read-only test covers txns and tombstones. Dropped test_schema_equality_detects_a_changed_nested_id (Python and pyarrow equality only). other_columns' unused arg renamed to _."
+        ],
+        "not_fixed": [
+          "MemoryStore(clock=): recorded for M6 as a defaulted parameter, as the brief says.",
+          "F8 'delete on a directory -> NotFound' was taken as 'treat it like a missing key'. Delete on a directory path is a silent no-op for all stores and leaves the files below it in place. Raising NotFound would break the existing contract that deleting a missing key is not an error, and S3 and MemoryStore already behave as a no-op. get on a directory does raise NotFound. Easy to flip if the orchestrator wants it.",
+          "F8 'arrow round trip with non-sequential ids': schema_from_arrow numbers fields by design (01-log.md), so from_arrow(to_arrow(x)) == x cannot hold for non-sequential ids. The test was replaced with one that checks schema_to_arrow writes each field's own id rather than a renumbering. Reading ids back in schema_from_arrow was not added.",
+          "F8 'drop tests that only test Python/pyarrow equality': the reviews do not name the second test. Dropped test_schema_equality_detects_a_changed_nested_id and replaced the weak sequential-id round-trip test."
+        ],
+        "red_evidence": "tests/contract/test_store_contract.py:206: assert [0] == [72]   (fsync before flush, x2)\ntests/test_table.py:247: AssertionError: assert [ObjectInfo(k...)] == []   (orphan parquet)\nIsADirectoryError: [Errno 21] Is a directory: '.../t/a'\nFileNotFoundError: ... test_local_list_skips_a_file_d0/t/a\nlakelog.errors.NotFound: t/_log/11111111111111111111.json   (unicode digits parsed as version)\ntests/test_table.py:268: Failed: DID NOT RAISE CorruptTable   (history gap/backward/equal ts)\nFAILED tests/unit/test_actions.py::test_decode_of_a_wrongly_typed_value_raises_corrupt_table[nullable-as-string] (and 18 more ids)\nFAILED tests/unit/test_s3_store.py::test_put_if_absent_raises_any_other_409_without_retrying (UnStubbedResponseError: retried)\nFAILED tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[local-/] (x10)\n47 failed, 151 passed, 28 deselected in 35.29s\n(full: docs/evidence/m1/fix-round1-red.txt)",
+        "green_make_check": "uv run ruff check . -> All checks passed!\nuv run ruff format --check . -> 41 files already formatted\nuv run mypy -> Success: no issues found in 27 source files\nuv run pytest -> 198 passed, 28 deselected in 23.86s\n(pre-commit hook make check also Passed on commit; full: docs/evidence/m1/fix-round1-green.txt)",
+        "green_make_it": "make up -> minio Healthy\nuv run pytest -m integration\ncollected 226 items / 198 deselected / 28 selected\ntests/contract/test_store_contract.py ..........................         [ 92%]\ntests/integration/test_minio_conditional_put.py ..                       [100%]\n28 passed, 198 deselected in 1.80s   (26 S3 contract cases now RUN; 3 extra repeats all 28 passed)\nmake down -> removed",
+        "commit": "d5b42fa",
+        "errors_hit": [
+          "mypy rejected the type[T] index into HINTS (inferred as a union of the five class types). Cause: mypy's inferred dict key type. Fix: annotate HINTS as dict[type, dict[str, Any]].",
+          "My scripted replay.py edit failed its assert. Cause: the first replacement had inserted a second copy of the version/timestamp loop text, so the later replacement matched twice. Fix: redid the edits in order (rewrite the loop in replay first, then insert in_order); no partial write had landed.",
+          "ruff E501 on a new decode test line (112 > 110). Fix: split the bytes literal over two lines."
+        ]
+      },
+      "verdicts": [
+        {
+          "lens": "durability: atomicity and durability of LocalStore, MemoryStore and S3Store (fsync order, os.link claim, temp cleanup, directory fsync, key/prefix validation, list semantics, NotFound mapping, S3 412/409). Runs at d5b42fa: make check 198 passed; make up + make it 28 passed against MinIO. Adversarial scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-durability-1/. Every attempt to produce a torn or double-claimed version failed. (1) stress.py: 16 processes raced put_if_absent on 150 versions while 2 readers listed and read and 40 overwriting writers were SIGKILLed. Result: every version had exactly 1 winner, file content matched the winner, 0 torn reads among about 15.7k reads, and list never showed .lakelog-tmp entries. (2) append_race.py: 8 threads x 15 Table.append calls on Memory, Local and MinIO. Result: 0 duplicate versions, the scanned rows equal the rows of the appends that won, and history length = latest + 1. (3) lost_response.py: a botocore needs-retry hook re-sent a conditional PUT on MinIO that had already landed. The retry got 412, commit() matched its commit_id and returned v1, and the log holds one commit. (4) fsync_dirs.py confirms F1 is fixed: the temp file is fsynced at its full size. The only gap found is the directory fsync chain (finding 1). Remaining findings are LocalStore-only differences from the other two stores. Git status is unchanged from start: the 3 ledger/ files were already modified by others, and I touched no tracked file. I ran no mutations, per the brief. MinIO was started by me and is left running because parallel reviewers may be using it; run `make down` when all reviewers are done.",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/store.py LocalStore._write (final.parent.mkdir(parents=True, exist_ok=True) ... os.fsync(directory) on final.parent only)",
+              "scenario": "fsync_dirs.py wraps os.open/os.fsync on a fresh root. Table.create(store,'t',...) fsyncs only ['FILE size=328', 'DIR t/_log']. The first append fsyncs only ['FILE size=582', 'DIR t/data', 'FILE size=191', 'DIR t/_log']. Directories created by these calls: t, t/_log, t/data. The root directory, which holds the entry 't', and t, which holds the entries '_log' and 'data', are never fsynced. POSIX treats a directory entry as durable only after its parent is fsynced. So after create or append returns 'durable', power loss can drop the whole table, or drop t/data while v1 in t/_log survives (v1 then points at a missing file: scan raises NotFound, a torn version). This breaks the design's 'put_if_absent is atomic and durable on return everywhere'. In practice ext4 and xfs journal ordering usually hides it, so this is not blocking. No test checks any directory fsync: the only fsync test records S_ISREG fds only, so the existing dir fsync could be deleted with the suite still green (from reading the code, not a mutation run).",
+              "fix": "In _write, record which ancestors of final.parent between root and final.parent did not exist before the mkdir. After publish, fsync final.parent plus the parent of each newly created directory, up to and including root. Simplest form: fsync every directory from final.parent up to self.root when any were created. Test: monkeypatch os.fsync and os.open to record the directory paths synced. On a fresh root, put_if_absent('t/_log/0...0.json') must sync t/_log, t and root, and a second put into the same directory syncs at least t/_log."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py checked() / LocalStore.list (hides keys starting with '.lakelog-tmp/')",
+              "scenario": "divergence.py: Table.create(store, '.lakelog-tmp', schema) succeeds on LocalStore because put_if_absent claims v0. Table.open(store, '.lakelog-tmp') then raises NotFound 'no table at .lakelog-tmp' since list hides the key: a committed version is invisible. MemoryStore and S3Store return version 0. store.put('.lakelog-tmp/k') then store.list('') gives [] on Local but ['.lakelog-tmp/k'] on Memory and S3. The design's M6 sweep of .lakelog-tmp would also delete such a table's files. Only reached by a user-chosen key or table root of '.lakelog-tmp'.",
+              "fix": "Have checked() raise ValueError when the first key segment is '.lakelog-tmp', in all stores so they keep the same contract. Add '.lakelog-tmp/a' to the contract traversal-key parametrization."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py LocalStore.put_if_absent (except FileExistsError wraps the whole _write, including mkdir)",
+              "scenario": "divergence.py: put('t/a') then put_if_absent('t/a/b'). LocalStore raises VersionExists: t/a/b for a key that does not exist, because mkdir(exist_ok=True) raises FileExistsError when the parent is a file. put('t/a/b') then put_if_absent('t/a') also gives VersionExists on Local. MemoryStore and MinIO accept both. The plain put variants raise raw FileExistsError or IsADirectoryError on Local only. This contradicts the design's 'All three adapters raise the same errors'. Through commit(), the false VersionExists turns into a confusing NotFound from read_commit. Keys lakelog generates cannot hit this unless one table root sits inside another table's file path.",
+              "fix": "Map only the EEXIST from os.link to VersionExists: catch FileExistsError around publish inside _write (or pass a link wrapper that raises VersionExists), so a parent-is-a-file conflict reaches the caller as a plain OSError. Optionally document file/prefix collisions as unsupported on LocalStore."
+            }
+          ],
+          "mutations": [
+            "none run: the brief reserves mutations for the tests lens",
+            "inspection only: deleting the parent-directory fsync in LocalStore._write would leave every test passing, because test_local_write_fsyncs_the_temp_file_with_every_byte_in_it records S_ISREG fds only (not executed)"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "lens": "boundary (decode_commit, schema JSON decoding, history() vs snapshot() consistency). make check at d5b42fa: 198 passed. I ran about 110 hand-made malformed commits through decode_commit (probe_decode.py), plus 200k random mutations of a valid commit (fuzz.py): 0 bare exceptions apart from RecursionError. I also ran table-level probes (probe_table.py). All scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-boundary-1/. Every F2 case is fixed and raises CorruptTable: string, bool, float, NaN and inf where an int belongs; null where a str belongs; \"nullable\":\"false\"; wrong container types; empty struct; unknown type string. A protocol with min_reader_version above 1, huge values included, raises UnsupportedProtocol. Unknown fields are ignored, as the design says. git status: the only changes are ledger/STATE.md, decisions.md and errors.md, which were already modified when I started. I touched no tracked file.",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/actions.py decode_commit, the except tuple (AttributeError, KeyError, TypeError, ValueError)",
+              "scenario": "A commit line of '{\"x\":' + '['*100000 + ']'*100000 + '}' (or only '['*200000) makes json.loads raise RecursionError, and decode_commit lets it out bare. snapshot(), history(), scan() and append() all fail with 'builtins.RecursionError: maximum recursion depth exceeded while decoding a JSON array'. A metadata schema nested 2000 structs deep parses as JSON, then _field's own recursion raises a bare RecursionError too. Nesting 300 deep decodes fine. A corrupt log escapes as something other than CorruptTable, which breaks the design's 'decode_commit is the parse boundary' contract.",
+              "fix": "Add RecursionError to decode_commit's except tuple so it becomes CorruptTable. Test: decode_commit(b'[' * 100_000) raises CorruptTable."
+            },
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/table.py Table.history (prior F5 is only partly fixed)",
+              "scenario": "history() only runs in_order (gaps and timestamps). It still returns a result for logs that snapshot() rejects as CorruptTable. (a) v1 holds '{\"domain_metadata\":{}}' under Protocol(1,1): snapshot() raises CorruptTable 'unknown action', but history() returns [1, 0]. (b) v1 has a second commit_info line, which decodes as Unknown('commit_info'): snapshot() raises CorruptTable, history() returns [1, 0]. (c) v0 has a Protocol but no Metadata: snapshot() raises CorruptTable 'version 0 lacks a protocol or metadata action', history() returns [0]. F5 asked that history raise CorruptTable on the same logs as snapshot. The new test only covers gap, backward timestamp and equal timestamp.",
+              "fix": "Have history run the same fold: commits = list(read_commits(store, path, list_versions(store, path))); replay(commits); return [(v, c.info) for v, c in reversed(commits)]. This also drops the in_order import from table.py. Add the unknown-tag and v0-without-Metadata ids to test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table."
+            },
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/actions.py Add/Remove (no path check); surfaces in src/lakelog/table.py scan",
+              "scenario": "A commit with '{\"add\":{\"path\":\"../x\",\"size\":1}}', or path '' or '/abs', decodes, and snapshot() returns it as a live file. scan() then raises builtins.ValueError \"key 't/../x' must be relative with no empty, '.' or '..' segment\", which the design's error table calls a caller bug. It should be CorruptTable. append() also succeeds on top of that snapshot, so the bad file stays in every later version. The design says Add.path is relative to the table root, but nothing checks it at the parse boundary.",
+              "fix": "In Add.__post_init__ and Remove.__post_init__, reject a path with a leading '/' or any '', '.' or '..' segment. This is the same rule as store.checked; actions cannot import store, so repeat the one-line check. A ValueError raised there becomes CorruptTable at decode and stays a ValueError at commit. Test: decode_commit of each of those three paths raises CorruptTable."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py _tagged (json.loads with no duplicate-key check)",
+              "scenario": "A duplicate key inside one JSON object is silently resolved last-wins. '{\"add\":{\"path\":\"a\",\"path\":\"b\",\"size\":1}}' decodes to Add('b'). '{\"add\":{...\"a\"},\"add\":{...\"b\"}}' on one line decodes to a single Add('b') instead of failing the one-tag-per-line rule. '{\"protocol\":{\"min_reader_version\":2,\"min_reader_version\":1,\"min_writer_version\":1}}' passes the reader gate as version 1. lakelog's own encoder never writes duplicate keys, so only a hand-edited or foreign file can hit this.",
+              "fix": "Use json.loads(line, object_pairs_hook=...) with a hook that raises ValueError on a repeated key (about 4 lines), so the line becomes CorruptTable."
+            }
+          ],
+          "mutations": [
+            "No mutations run: the task says to run mutations only in the tests lens, and this is the boundary lens",
+            "Not a mutation, a fuzz run: 200k random byte and value mutations of a valid 6-line commit through decode_commit gave 22,756 decoded, the rest CorruptTable or UnsupportedProtocol, and 0 bare exceptions"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "lens": "tests (test strength via mutation, read-only review of M1 after review round 1, branch m1-log-replay @ d5b42fa)",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/table.py Table.history (F5 only partly fixed); tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table",
+              "scenario": "F5 asked that history() raise CorruptTable on the same logs that snapshot() rejects. The fix only shares in_order (gaps and timestamps). The other replay checks are not shared. Probe script: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-tests-1/probes/p2.py and p1.py. (a) Create a table, then put v1 = commit_info(ts=99999999999999) + {\"domain_metadata\":{...}}. Output: snapshot() -> CorruptTable 'version 1: unknown action domain_metadata under reader version 1'. history() -> [(1,'append'),(0,'create')]. (b) v0 holds only commit_info, with no protocol and no metadata. Output: snapshot() -> CorruptTable 'version 0 lacks a protocol or metadata action'. history() -> [0]. The test is parametrized only over gap, timestamp-goes-back and equal-timestamps, so it cannot catch either case.",
+              "fix": "Make history run the full replay over the commits it already decoded. Example: `commits = list(read_commits(self.store, self.path, list_versions(self.store, self.path))); replay(commits); return [(v, c.info) for v, c in reversed(commits)]`. This drops the in_order import from table.py. Add 'unknown-tag-in-v1' and 'v0-without-metadata' params to the history test."
+            },
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/store.py S3Store.put_if_absent retry bound; tests/unit/test_s3_store.py",
+              "scenario": "No test sends more than one ConditionalRequestConflict. test_put_if_absent_retries_a_conditional_request_conflict sends 1 conflict and then a success. Mutation M10 changes `if not conflict or attempt == S3_CONFLICT_RETRIES:` to `if not conflict:`. With that change, after 4 conflicts the for-loop ends and put_if_absent returns None. commit() then reports a version as committed although no object was written: a silent lost commit. Reading the tests shows nothing can fail on this mutation. Its automated run was still in progress when output was forced (see mutations note).",
+              "fix": "Add a Stubber test that queues S3_CONFLICT_RETRIES+1 ConditionalRequestConflict 409s and asserts pytest.raises(ClientError) and stub.assert_no_pending_responses(). Optionally make the code end with an explicit raise after the loop so a fall-through is impossible."
+            },
+            {
+              "severity": "nit",
+              "where": "tests/contract/test_store_contract.py::test_local_write_fsyncs_the_temp_file_with_every_byte_in_it",
+              "scenario": "recording_fsync records only S_ISREG fds. Removing `os.fsync(directory)` in LocalStore._write (mutation M33, run still in progress) cannot fail any test. The design's crash table depends on the parent-directory fsync after link/replace.",
+              "fix": "Also record S_ISDIR fsyncs (for example os.fstat(fd).st_ino == (tmp_path/'t'/'_log').stat().st_ino) and assert that the parent directory was fsynced once per write."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py decode_commit",
+              "scenario": "decode_commit(INFO + metadata line with a struct nested 3000 deep) raises RecursionError, not CorruptTable (probe p1.py: 'deep nesting decode -> RecursionError'). Only a corrupt or hostile log can trigger it.",
+              "fix": "Add RecursionError to the caught tuple in decode_commit."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py LocalStore._write / put_if_absent",
+              "scenario": "Store 't/a' as a file, then put_if_absent('t/a/c'). mkdir raises FileExistsError, which the code maps to VersionExists for a key that does not exist. put('t/a/b') raises a raw FileExistsError. MemoryStore accepts both keys (probe p1.py). The contract differs, but lakelog's fixed key layout never reaches this case.",
+              "fix": "Optional: map an mkdir failure to NotADirectoryError/ValueError and keep VersionExists only for the os.link FileExistsError. Record it as a shortcut if not fixed."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/table.py scan / actions decode",
+              "scenario": "Put a log line {\"add\":{\"path\":\"../../etc/x\",\"size\":1}}. snapshot() accepts it, and scan() raises ValueError from checked(), not CorruptTable (probe p1.py). This is safe because the store blocks the traversal, but the error type is wrong for a corrupt log.",
+              "fix": "Optional: validate Add/Remove paths with checked() at decode so the error becomes CorruptTable."
+            }
+          ],
+          "mutations": [
+            "M01 remove f.flush() before fsync -> CAUGHT (2 failed: test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put], [put_if_absent])",
+            "M02 drop _typed on Field.nullable -> CAUGHT (1 failed: wrongly_typed[nullable-as-string])",
+            "M03 drop all flat-action/CommitInfo type checks -> CAUGHT (13 failed in test_decode_of_a_wrongly_typed_value_raises_corrupt_table)",
+            "M04 _typed uses isinstance (bool accepted as int) -> CAUGHT (4 failed: *-as-bool cases)",
+            "M05 drop checked_prefix in MemoryStore.list -> CAUGHT (14 failed: prefix/key traversal contract tests for memory)",
+            "M06-M16 (drop checked_prefix in LocalStore.list, drop checked in delete, drop writer gate in append, retry all 409s, retry-exhaustion fall-through, history without in_order, \\d regex, _info stat race, get-on-dir, empty struct, lost-ack swallow) -> NOT RECORDED: the run was cut off when output was forced. These are scripted in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-tests-1/mutate.py. Static expectation: M10 SURVIVES (no multi-conflict test). The others each have a direct test.",
+            "M17-M33 -> run still in progress in an isolated copy (mutations2.log), not recorded. Static expectation: M33 (drop dir fsync) SURVIVES. M19/M20 (S3 prefix strip, S3 list checked_prefix) are covered only by unit stub tests and the `-m integration` run.",
+            "Baseline at HEAD: `uv run pytest` 198 passed, 28 deselected. `pytest -m integration` against MinIO: 28 passed (26 S3 contract params + 2 premise tests), so F7 is verified. ruff check, ruff format --check and mypy are clean.",
+            "All mutations ran in isolated git-archive copies under the scratchpad (repo/, repo2/), restored with git checkout. The shared checkout was never mutated. Its git status shows only ledger/STATE.md, decisions.md and errors.md modified, and those changes were there before this review started (another agent). MinIO was already up from another reviewer, so I did not run make down."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "fix": {
+        "fixed": [
+          "durability-1 (directory fsync chain): LocalStore._write now fsyncs final.parent and every ancestor up to and including the store root after publish, on every write. That also closes the race where another writer created the directory but had not fsynced it yet. New contract test: on a fresh root, put_if_absent syncs t/_log, t and the root, and a second put syncs t/_log.",
+          "boundary-1 (RecursionError): RecursionError is added to decode_commit's except tuple, so it becomes CorruptTable. Tests: b'['*100000, deeply nested arrays, and a valid metadata schema nested 5000 structs deep with unique ids (depth 50 decodes fine).",
+          "boundary-2 / tests-1 (F5 remainder): Table.history now runs replay(commits) over the commits it decoded. The in_order import is removed from table.py. The history test now takes full logs and adds unknown-tag-in-v1, second-commit-info-in-v1 and v0-without-metadata, keeping gap, timestamp-goes-back and equal-timestamps.",
+          "boundary-3 (Add/Remove path): Add.__post_init__ and Remove.__post_init__ reject a leading '/' or an empty, '.' or '..' segment. That raises ValueError at construction and CorruptTable at decode. Tests cover ../x, '', /abs, data/../../x, data//a and ./a for both add and remove.",
+          "tests-2 (S3 retry bound): a Stubber test queues S3_CONFLICT_RETRIES+1 ConditionalRequestConflict 409s with sleep patched out, then expects ClientError and no pending responses. It kills mutation M10. The code was already correct, so the code is unchanged.",
+          "F7: confirmed the S3 contract params run under `make it` against MinIO: 28 passed, 0 skipped. F1-F6 and F8 were already closed in round 1 (d5b42fa), and their tests still pass."
+        ],
+        "not_fixed": [
+          "Optional 'explicit raise after the retry loop' in S3Store.put_if_absent was skipped. The new retry-bound test already kills the fall-through mutant M10, so the extra line adds no protection.",
+          "Edge case left as is: history() on a handle whose log has been deleted raises CorruptTable('the log is empty'), while snapshot() raises NotFound there. Table.open already rejects a missing table, so callers only reach this if the log is deleted after open."
+        ],
+        "red_evidence": "FAILED tests/unit/test_actions.py::test_decode_of_a_pathologically_nested_commit_raises_corrupt_table[unclosed-arrays|deep-arrays|deep-struct-schema] (bare RecursionError)\nFAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add|remove x ../x,'',/abs,data/../../x,data//a,./a] (DID NOT RAISE CorruptTable)\nFAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[unknown-tag-in-v1|second-commit-info-in-v1|v0-without-metadata]\nFAILED tests/contract/test_store_contract.py::test_local_put_if_absent_fsyncs_every_directory_it_creates_and_their_parents (Extra items in the left set: '.', 't')\n19 failed, 4 passed (3 old history ids + S3 retry-bound test, which is green on correct code)\nMutant M10 ('if not conflict:'): E Failed: DID NOT RAISE ClientError / FAILED tests/unit/test_s3_store.py::test_put_if_absent_raises_once_every_conflict_retry_is_used\nFull file: /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m1/fix-round2-red.txt",
+        "green_make_check": "uv run ruff check .  All checks passed!\nuv run ruff format --check .  40 files already formatted\nuv run mypy  Success: no issues found in 26 source files\nuv run pytest ... tests/unit/test_s3_store.py ............ tests/unit/test_schema.py .....\n===================== 218 passed, 28 deselected in 23.47s ======================\n(the pre-commit hook ran make check again on commit: Passed)",
+        "green_make_it": "docker compose up -d --wait; uv run pytest -m integration -rs -v\ntests/contract/test_store_contract.py::...[s3] PASSED (every S3 contract case runs, none skipped)\n====================== 28 passed, 218 deselected in 2.19s ======================\nmake down: Container lakehouse-from-scratch-minio-1 Removed, Network removed.\nFull file: /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m1/fix-round2-green.txt",
+        "commit": "98a4be7",
+        "errors_hit": [
+          "Symptom: the first make check failed in lint with ruff E501 (111 > 110) in tests/unit/test_s3_store.py. Root cause: a stub.add_client_error call I added was one character too long. Fix: split its arguments onto separate lines; ruff format and make check then passed.",
+          "Symptom: the first nested-struct test draft reused id 2 at every level, so after the fix it could have passed through the duplicate-id ValueError instead of the recursion. Root cause: the test input had a second fault besides its depth. Fix: rebuilt it with unique ids and next_field_id=depth+2, and checked that depth 50 decodes and depth 5000 raises RecursionError before the fix.",
+          "Note: make down stopped the MinIO container that the round-1 verifiers had left running, as the task's process asked."
+        ]
+      },
+      "verdicts": [
+        {
+          "lens": "durability (LocalStore / MemoryStore / S3Store: fsync order, os.link claims, temp cleanup, directory fsync, key/prefix validation, list semantics, NotFound mapping, S3 412/409 mapping). Ran: make check (218 passed), make up + make it (28 passed on MinIO). Scratch scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-durability-2/. I tried to produce a torn, lost or double-claimed version and could not. (1) race.py: 8 processes x 15 Table.append calls each, retried on VersionExists, run on both LocalStore and MinIO. Each run gave 120 acks, 0 duplicate acked versions, a log contiguous from v0 to v120, 120 unique rows with every acked row present, strictly increasing timestamps and no temp files left. (2) lostack.py: a botocore needs-retry hook on MinIO resent a conditional PUT that had already succeeded. The resend got 412, commit() matched the commit_id and returned v1 once (history v0 and v1, 1 row). (3) kill.py: 40 SIGKILLs during 2 MB put/put_if_absent loops on LocalStore left 56 objects, 0 torn by sha256 check, and 19 temp files that list() hides (the documented M6 sweep). F1 holds: flush comes before fsync and the test records the size at fsync. F4 holds: every method on every store checks keys, and prefixes are checked. F6 holds: only ConditionalRequestConflict is retried, 412 maps to VersionExists, and the prefix is normalised. F7 holds: the S3 contract tests run under `make it`. I left MinIO running because I started it and parallel reviewers may be using it. Run `make down` once all reviewers finish. git status matches the start of this review: only ledger/STATE.md, ledger/decisions.md and ledger/errors.md show as modified, and they were modified before I started. No tracked file was touched.",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/store.py:124-141 (LocalStore._write, directory fsync loop)",
+              "scenario": "Root parent not fsynced. LocalStore(base/'newroot') where newroot does not exist yet, then put_if_absent('t/_log/00000000000000000000.json', b'v0'). final.parent.mkdir(parents=True) creates newroot inside base. The loop fsyncs only newroot/t/_log, newroot/t and newroot. Recorded run (edge.py): `root created by store: True dirs fsynced: ['newroot/t/_log', 'newroot/t', 'newroot']` and `base (holds 'newroot' entry) fsynced: False`. put_if_absent (and so Table.create's v0) returns 'durable' while the directory entry for the root has not been fsynced. POSIX gives no guarantee that a power loss keeps newroot, so the whole table including the acked v0 can disappear. This goes against design 01-log.md:109 ('put_if_absent is atomic and durable on return everywhere') and the test name '..._fsyncs_every_directory_it_creates_and_their_parents'. Journaled ext4/XFS usually persist it in practice, so this is low likelihood but still a gap in the stated contract. The existing test passes only because tmp_path already exists.",
+              "fix": "In LocalStore.__init__, create the root once (root.mkdir(parents=True, exist_ok=True)) and fsync root.parent. Or require the root to exist and raise if it does not. Add a contract case that uses a root that does not exist yet and asserts its parent is fsynced."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py:101-105 (LocalStore.put_if_absent wraps all of _write in `except FileExistsError`)",
+              "scenario": "FileExistsError from mkdir and EEXIST on a directory are both reported as VersionExists for a key that does not exist. LocalStore: put('t/a', b'1') then put_if_absent('t/a/b', b'2') raises VersionExists, because the error actually comes from final.parent.mkdir. get('t/a/b') then raises NotFound. Likewise put('u/d/x') then put_if_absent('u/d') gives VersionExists, get('u/d') gives NotFound, and put('u/d') gives a bare IsADirectoryError. MemoryStore and MinIO both accept these keys and return the bytes (hidden.py output). So the contract 'VersionExists means the key exists' fails on LocalStore only. Inside commit(), that wrong VersionExists leads to read_commit(), which raises NotFound from commit(), a confusing error type. You only hit it with file-vs-directory key collisions, so a user is unlikely to run into it.",
+              "fix": "Map only the EEXIST raised by os.link to VersionExists: put the try/except around publish() inside _write, or re-check that final exists as a regular file before raising. Optionally document in the contract that a LocalStore key cannot be both an object and a prefix, and add one contract case for that."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py:40-43 (checked) with LocalStore.list TMP filter at :110",
+              "scenario": "The reserved temp directory name is accepted as a user key. Table.create(LocalStore(d), '.lakelog-tmp', schema) succeeds and writes v0. Table.open(LocalStore(d), '.lakelog-tmp') then raises NotFound('no table at .lakelog-tmp'), because list() hides every key under .lakelog-tmp/. The committed table cannot be seen, and M6's temp sweep would delete its files. On MemoryStore and S3, the same create and open succeed (hidden.py), so the stores disagree.",
+              "fix": "Reject '.lakelog-tmp' as the first key segment in LocalStore (or in checked() for every store), raising ValueError, and add that key to the contract traversal/invalid-key parametrisation."
+            }
+          ],
+          "mutations": [
+            "Not run: in this review, mutations are reserved for the 'tests' lens. I ran adversarial scenario scripts instead (race.py, lostack.py, kill.py, edge.py, hidden.py) in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-durability-2/"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "lens": "boundary: decode_commit and schema JSON decoding, history() vs snapshot() consistency (HEAD 98a4be7, branch m1-log-replay; make check green: 218 passed, 28 deselected)",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/table.py Table.history (eager list(read_commits(...)) before replay)",
+              "scenario": "Log: v0 valid; v1 = commit_info + {\"domain\":{}} (unknown tag under reader 1), or v1 with timestamp_ms 500 < v0's 1000; v2 = {\"protocol\":{\"min_reader_version\":2,\"min_writer_version\":2}}. Output of scratchpad/verify-boundary-2/hist.py: snapshot() -> CorruptTable 'version 1: unknown action domain under reader version 1' (or 'timestamp 500 is not after 1000'), but history() -> UnsupportedProtocol 'commit needs reader version 2'. history() decodes every commit before replay starts, so a later reader-version bump hides an earlier corruption. snapshot() decodes lazily and stops at v1. The same log gets different errors, and they lead to different fixes: the design's error table says 'Upgrade lakelog' for one and 'Stop, follow the runbook' for the other. F5 is only half fixed: the error class still differs on these logs.",
+              "fix": "Feed replay the same lazy generator and collect the infos while it runs, e.g. `seen = []; replay(seen.append(vc) or vc for vc in read_commits(self.store, self.path, list_versions(self.store, self.path))); return [(v, c.info) for v, c in reversed(seen)]`. Add both logs above to test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table."
+            },
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/actions.py _tagged (json.loads with default last-key-wins)",
+              "scenario": "A v1 line `{\"add\":{\"path\":\"data/a.parquet\",\"size\":1},\"add\":{\"path\":\"data/b.parquet\",\"size\":1}}` decodes without error, and snapshot().files == ['data/b.parquet']: the first Add is silently dropped. The same happens to `{\"add\":{\"path\":\"a\",\"path\":\"b\",\"size\":1}}`, which becomes Add('b'), and to a line holding two commit_info keys, where the second one wins. A line with two different tags (`{\"add\":...,\"remove\":...}`) already raises CorruptTable. So one malformed shape is rejected while a nearly identical one decodes into a wrong snapshot. lakelog's own encoder never writes this; it comes only from a hand-edited, foreign or damaged file.",
+              "fix": "Reject duplicate keys at the parse boundary: `json.loads(line, object_pairs_hook=_no_dup)`, where `_no_dup(pairs)` raises ValueError when `len({k for k,_ in pairs}) != len(pairs)` and otherwise returns `dict(pairs)`. Add a 'duplicate-key' case to test_decode_raises_corrupt_table."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py _field / Metadata.__post_init__",
+              "scenario": "A Metadata with field id -1, 0, 2**31 or 2**70 (next_field_id above it) decodes, and append + scan succeed. But pyarrow silently leaves out the Parquet-native field_id for -1 and for ids >= 2**31 (scratchpad/verify-boundary-2/fid2.py with store_schema=False: id 5 -> {PARQUET:field_id: 5}; -1, 2147483648 and 8589934599 -> None). The design numbers ids from 1, and Parquet field ids are int32. M1 does not read Parquet ids, so nothing breaks yet. Column mapping in a later milestone would read files with no ids.",
+              "fix": "In Metadata.__post_init__, require 1 <= id < 2**31 for every field (and next_field_id <= 2**31), so decode turns these into CorruptTable."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py _inside_table / Table.scan",
+              "scenario": "An Add path that passes the segment check but is not a data file decodes and appears in snapshot().files. scan() then fails with an error type outside the design's error table: 'Add _log/00000000000000000000.json' -> pyarrow.lib.ArrowInvalid (Parquet magic bytes not found); 'data/a\\u0000b' -> builtins.ValueError 'embedded null byte' on LocalStore and NotFound on MemoryStore. A corrupt log is reported as a caller bug (ValueError) or a foreign library error, not as CorruptTable.",
+              "fix": "In _inside_table, also reject a path whose first segment is '_log' (and any NUL character) so decode raises CorruptTable. Alternatively, leave it and record that scan errors on bad data files are out of M1's error contract."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/table.py Table.history vs log.load_snapshot",
+              "scenario": "For a Table whose log has no commit files (built directly with Table(store, path, clock), or whose log was deleted after open), snapshot() raises NotFound('no commits under t/_log/') but history() raises CorruptTable('the log is empty').",
+              "fix": "Have history go through the same empty-log check as load_snapshot (NotFound), or note that history assumes an opened table."
+            }
+          ],
+          "mutations": [
+            "Not run: the kickoff limits mutations to the 'tests' lens, and this reviewer has the boundary lens. 92 hand-crafted inputs were run instead (scratchpad/verify-boundary-2/fuzz.py). Every wrongly typed value raised CorruptTable, with no bare TypeError, KeyError or AttributeError escaping decode_commit: str, bool or float for an int; NaN; null; a 5000-digit int; wrong container types at every level; a missing struct key; an empty struct; a non-dict field; a non-dict body; bad UTF-8; empty input; a blank line; a nested JSON array 100k deep. A reader-2 protocol raised UnsupportedProtocol. The only inputs accepted with a wrong or odd result are the ones in the findings (duplicate keys, out-of-range ids, reserved or NUL paths). Also accepted, and harmless: negative timestamp_ms or size, Protocol(0,0), a UTF-8 BOM, an empty field name, a 300-deep struct."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "lens": "tests (mutation strength of the M1 suite at HEAD 98a4be7, branch m1-log-replay)",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/log.py:51 (load_snapshot `if target not in found`) / tests/test_log.py::test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load",
+              "scenario": "Mutation M32 replaces `if target not in found:` with `if False:`. All 218 unit and 28 integration tests still pass. The mutant then returns the wrong snapshot silently: with log versions 0, 1, 3, `load_snapshot(store, 't', Version(2))` gives `version 1` where HEAD raises `CorruptTable: version 2 is missing from t/_log/`. Replay's gap check cannot catch this, because the read path drops versions above the target before replay sees them. So this line is the only guard against time travel to a missing version quietly returning the previous version, and no test exercises it. The gap test only asks for snapshot(1), and the history test only asks for the latest version.",
+              "fix": "In the existing gap test, add `with pytest.raises(CorruptTable): load_snapshot(store, 't', Version(2))` (or `table.snapshot(Version(2))` in test_table). That is one assertion and needs no src change."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/replay.py:61-62 (in-loop 'version 0 lacks a protocol or metadata' check) / tests/unit/test_replay.py::test_replay_raises_corrupt_table",
+              "scenario": "Mutation M29 deletes the in-loop check, so only the end-of-log check remains. All tests pass. The mutant accepts `log(commit(1000, Protocol(1,1), op='create'), commit(1001, Metadata('t', SMALL_SCHEMA, 2)))` and returns version 1, but design 01-log.md:160 and HEAD require CorruptTable. The 'v0-without-protocol' and 'v0-without-metadata' cases are single-commit logs, which the end-of-log check also catches, so they cannot tell the two checks apart.",
+              "fix": "Add a parametrize case to test_replay_raises_corrupt_table: v0 with only Protocol(1,1), then v1 carrying the Metadata (and the mirror case, Metadata in v0 and Protocol in v1)."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/log.py:48 (`if not 0 <= target <= found[-1]`)",
+              "scenario": "Mutation M48 drops the `0 <=` bound. All tests pass. With the mutant, `load_snapshot(store, 't', Version(-1))` raises `CorruptTable: version -1 is missing` instead of the `NotFound` the design and HEAD give. A caller that catches NotFound for a bad time-travel request would treat the table as corrupt.",
+              "fix": "Add `with pytest.raises(NotFound): table.snapshot(Version(-1))` next to test_snapshot_past_the_latest_version_raises_not_found."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py LocalStore.list (`not k.startswith(f\"{TMP}/\")`) vs MemoryStore/S3Store",
+              "scenario": "The reserved temp directory name leaks into the key space for LocalStore only, so the three stores disagree. `Table.create(LocalStore(tmp), '.lakelog-tmp', pa.schema([('x', pa.int64())])).snapshot()` raises `NotFound: no commits under .lakelog-tmp/_log/`, while the same calls on MemoryStore return version 0. The commit lands but the listing hides it, so the table cannot be read. The contract suite does not cover a user key under `.lakelog-tmp/`. The table path is user-chosen, but this name is unlikely.",
+              "fix": "Have checked() reject a first segment equal to TMP for every store (put/put_if_absent/get/delete/list), and add one contract case to the traversal parametrize."
+            }
+          ],
+          "mutations": [
+            "Method: all mutations ran in a scratch copy made with git archive HEAD (/tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-tests-2/{repo,r1,r2,r3}) with PYTHONPATH pointing at the copy. The shared checkout's tracked files were never touched; git status shows only the pre-existing ledger/*.md edits. Each mutation ran the unit suite (-m 'not integration and not chaos', 218 tests) plus the integration suite against the running MinIO (28 tests, including the un-skipped S3 contract params). Baseline at HEAD: 218 passed and 28 passed. ruff, ruff format and mypy are clean.",
+            "M01 remove f.flush() before fsync (F1): CAUGHT, 2 unit (test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put, put_if_absent])",
+            "M02 drop bool check on Field.nullable (F2): CAUGHT, 1 unit (nullable-as-string)",
+            "M03 _typed uses isinstance, so bool passes as int (F2): CAUGHT, 4 unit",
+            "M04 MemoryStore.list without checked_prefix (F4): CAUGHT, 14 unit",
+            "M05 LocalStore.list without checked_prefix (F4): CAUGHT, 14 unit",
+            "M06 S3Store.list without checked_prefix (F4/F7): CAUGHT, 0 unit + 14 integration",
+            "M07 append without check_writable before the data put (F3): CAUGHT, 1 unit (orphan data file asserted)",
+            "M08 S3 retries any 409 (F6): CAUGHT, 1 unit (Stubber)",
+            "M09 history() skips replay validation (F5): CAUGHT, 6 unit",
+            "M10 version regex \\d{20} (F8): CAUGHT, 1 unit",
+            "M11 LocalStore._info without the FileNotFoundError guard (F8): CAUGHT, 1 unit",
+            "M12 LocalStore.get without IsADirectoryError mapping (F8): CAUGHT, 1 unit",
+            "M13 Field accepts an empty struct (F8): CAUGHT, 2 unit",
+            "M14 MemoryStore.delete without checked (F4): CAUGHT, 4 unit",
+            "M15 LocalStore.delete without checked (F4): CAUGHT, 4 unit",
+            "M16 S3Store.delete without checked (F4): CAUGHT, 4 integration",
+            "M17 commit timestamp = clock() (no monotonic bump): CAUGHT, 5 unit",
+            "M18 lost-ack path always re-raises: CAUGHT, 1 unit",
+            "M19 lost-ack path never re-raises (rival swallowed): CAUGHT, 3 unit",
+            "M20 Remove of a non-live path tombstones it: CAUGHT, 3 unit",
+            "M21 (first attempt left an empty for body, giving collection errors; discarded as invalid)",
+            "M21b decode reader-version prepass disabled: CAUGHT, 2 unit",
+            "M22 _inside_table check disabled: CAUGHT, 12 unit",
+            "M23 S3 412 not mapped to VersionExists: CAUGHT, 1 unit + 4 integration",
+            "M24 MemoryStore.put_if_absent overwrites: CAUGHT, 7 unit",
+            "M25 LocalStore.put_if_absent uses os.replace instead of os.link: CAUGHT, 5 unit",
+            "M26 directory fsync only on the immediate parent: CAUGHT, 1 unit",
+            "M27 LocalStore.list shows .lakelog-tmp: CAUGHT, 1 unit",
+            "M28 equal timestamps accepted (< instead of <=): CAUGHT, 2 unit",
+            "M29 v0 protocol/metadata check only at end of log: SURVIVED, 0 unit + 0 integration",
+            "M30 commit allows Remove of a non-live path: CAUGHT, 2 unit",
+            "M31 commit allows Add of a live path: CAUGHT, 1 unit",
+            "M32 load_snapshot without the 'target not in found' check: SURVIVED, 0 + 0 (snapshot(2) on a 0,1,3 log silently returns v1)",
+            "M33 Metadata id check > instead of >=: CAUGHT, 3 unit",
+            "M34 S3Store prefix not stripped of '/': CAUGHT, 3 unit",
+            "M35 encode without sort_keys: CAUGHT, 2 unit",
+            "M36 append writes data without cast(schema) (field ids lost): CAUGHT, 1 unit",
+            "M37 S3_CONFLICT_RETRIES = 0: CAUGHT, 1 unit fail + 1 teardown error",
+            "M38 replay reader gate disabled: CAUGHT, 2 unit",
+            "M39 commit() without writer gate: CAUGHT, 1 unit",
+            "M40 S3 list does not strip the store prefix: CAUGHT, 3 unit + 3 integration",
+            "M41 duplicate names inside a struct allowed: CAUGHT, 2 unit",
+            "M42 LocalStore.delete on a directory raises: CAUGHT, 1 unit",
+            "M43 first Txn per app wins: CAUGHT, 2 unit",
+            "M44 commit version computed from len(files): CAUGHT, 2 unit",
+            "M46 S3 get does not map NoSuchKey to NotFound: CAUGHT, 3 integration",
+            "M47 LocalStore.list unsorted: CAUGHT, 5 unit",
+            "M48 load_snapshot accepts a negative version: SURVIVED, 0 + 0 (CorruptTable instead of NotFound)",
+            "M49 decode does not wrap RecursionError: CAUGHT, 3 unit",
+            "M50 MemoryStore.list unsorted: CAUGHT, 1 unit",
+            "Total: 48 valid mutants, 45 CAUGHT, 3 SURVIVED (M29, M32, M48). Every mutation targeting F1-F8 was CAUGHT."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "fix": {
+        "fixed": [
+          "R3-root-fsync (durability verify): if the LocalStore root does not exist yet, LocalStore.__init__ now creates it and fsyncs the parent of every directory it creates. The directory-fsync code was pulled out into _fsync_dir, which _write reuses. New test: test_local_store_on_a_missing_root_fsyncs_the_parent_of_every_directory_it_creates (root base/newroot; asserts '.' and 'base' are fsynced too).",
+          "R3-history (boundary verify): Table.history now feeds replay the same lazy read_commits generator that snapshot() uses and records (version, info) as replay pulls each commit, so it raises CorruptTable on the same logs as snapshot(). Two cases were added to test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table: unknown tag in v1 then a reader bump in v2, and a timestamp that goes back in v1 then a reader bump in v2.",
+          "R3-dup-keys (boundary verify): decode_commit parses with json.loads(object_pairs_hook=_unique_keys), so a duplicate key at any nesting level raises ValueError, which becomes CorruptTable. Three cases were added to test_decode_raises_corrupt_table: duplicate tag in one line, duplicate key inside an action, and duplicate commit_info in one line.",
+          "M29: two cases were added to test_replay_raises_corrupt_table: v0 has no protocol and v1 supplies it, and v0 has no metadata and v1 supplies it. They kill the mutant that only checks at the end of the log. Tests only, no src change.",
+          "M32: test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load now also asserts that load_snapshot(Version(2)) on a 0,1,3 log raises CorruptTable. Tests only.",
+          "M48: test_load_snapshot_past_the_latest_version_raises_not_found is now parametrized as test_load_snapshot_of_a_version_outside_the_log_raises_not_found over [past-the-latest(2), negative(-1)]. Tests only.",
+          "F1-F8: the round-2 verify confirmed these still hold. The S3 contract params run under `make it`: 26 contract and 2 MinIO tests, none skipped."
+        ],
+        "not_fixed": [],
+        "red_evidence": "FAILED tests/contract/test_store_contract.py::test_local_store_on_a_missing_root_fsyncs_the_parent_of_every_directory_it_creates  (Extra items in the left set: '.', 'base')\nFAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[unknown-tag-in-v1-then-reader-bump]  (UnsupportedProtocol: commit needs reader version 2)\nFAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[timestamp-goes-back-then-reader-bump]\nFAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-tag-in-one-line]  (DID NOT RAISE CorruptTable)\nFAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-key-in-an-action]\nFAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-commit-info-in-one-line]\n6 failed, 221 passed, 28 deselected\nMutant M29: FAILED test_replay_raises_corrupt_table[v0-without-protocol-that-v1-supplies], [v0-without-metadata-that-v1-supplies]\nMutant M32: FAILED tests/test_log.py::test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load\nMutant M48: FAILED tests/test_log.py::test_load_snapshot_of_a_version_outside_the_log_raises_not_found[negative]\n(full: /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m1/fix-round3-red.txt)",
+        "green_make_check": "make check exit 0 (ruff check, ruff format --check and mypy all clean)\ncollected 255 items / 28 deselected / 227 selected\n===================== 227 passed, 28 deselected in 24.15s ======================\nThe pre-commit hook also passed: ruff check, ruff format, mypy and make check.\n(full: /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m1/fix-round3-green.txt)",
+        "green_make_it": "docker compose up -d --wait -> minio Healthy\nuv run pytest -m integration\ncollected 255 items / 227 deselected / 28 selected\ntests/contract/test_store_contract.py ..........................         [ 92%]\ntests/integration/test_minio_conditional_put.py ..                       [100%]\n====================== 28 passed, 227 deselected in 2.26s ======================\n0 skipped; make down exit 0",
+        "commit": "b7f0777",
+        "errors_hit": [
+          "The first M48 test draft used a confusing expression, `version + 1 if version > 0 else version`. Cause: I parametrized the wrong values. Fix: parametrize [2, -1] directly on a v0,v1 log. This was caught before the RED run, so no test result was affected.",
+          "The first history fix fed replay a tuple-side-effect generator expression that was hard to read. Fix: a small named inner generator `recorded()` that appends (version, info) and then yields. Behaviour did not change; make check was green before and after."
+        ]
+      },
+      "verdicts": [
+        {
+          "lens": "durability: LocalStore, MemoryStore and S3Store (fsync order, os.link claim, temp cleanup, directory fsync, key and prefix checks, list semantics, NotFound mapping, S3 412/409 mapping). Checked at HEAD b7f0777 on m1-log-replay. `make check`: 227 passed. `make up` then `make it`: 28 passed, and the S3 contract params now run against MinIO. Scratch probes are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-durability-3/. I could not produce a torn commit or a version claimed twice. (1) strace of LocalStore.put_if_absent shows this order: write(57 bytes), fsync(file), link, fsync of t/_log, then t, then root, then unlink(temp). (2) 8 processes x 15 appends with retry, on LocalStore and on MinIO: the claimed versions are unique and run without gaps from 1 to 120, there are 120 distinct rows, and history has 121 entries. (3) 64 threads x 20 rounds of S3Store.put_if_absent on MinIO: exactly one winner every round, with 20 responses of 200 and 1260 of 412 PreconditionFailed. (4) A simulated lost response: the conditional PUT was applied on the server, then a ConnectionClosedError was raised in before-send. botocore retried and got 412, and commit() matched the commit_id and returned v1. History is [1 append, 0 create] and the table has 3 rows, so no duplicate. F1, F4, F6, F7 and the store parts of F8 are confirmed fixed (flush before fsync with its test; prefix and key traversal rejected for list and delete on all stores; only ConditionalRequestConflict is retried; prefix normalised; list tolerates a file deleted mid-listing; get on a directory raises NotFound). git status matches how I found it: the only changes are the ledger/*.md edits that were already there. MinIO stays up because another reviewer's `pytest -m integration` was still running, so I did not run `make down`.",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/store.py:22,40-43,122 (TMP name is not reserved by checked())",
+              "scenario": "On LocalStore, a table at the path '.lakelog-tmp' is committed but readers cannot see it. Probe tmpname.py: `Table.create(LocalStore(d), '.lakelog-tmp', schema)` succeeds, and `store.get('.lakelog-tmp/_log/00000000000000000000.json')` returns 328 bytes. Then `Table.open(store, '.lakelog-tmp')` raises `NotFound no table at .lakelog-tmp`, and `append` raises `NotFound no commits under .lakelog-tmp/_log/`. The cause is that list() hides every key starting with '.lakelog-tmp/'. The same calls on MemoryStore give open -> 0 and append -> 1, and S3Store also accepts and lists the key. That breaks the design's LSP rule ('All three adapters raise the same errors') and is effectively a lost commit. A related case: `LocalStore.put('.lakelog-tmp', b'x')` crashes with OSError ENOTEMPTY from os.replace onto the temp dir, and if that name is ever a regular file, every later write fails.",
+              "fix": "Make the reserved name a key error. In checked(), raise ValueError when key.split('/')[0] == TMP (or do it only in LocalStore._write/get/list). Add one contract case: put/put_if_absent/get of '.lakelog-tmp/x' raises ValueError on every store. One line plus one parametrize entry."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py:113-117 (put_if_absent catches FileExistsError around the whole _write)",
+              "scenario": "LocalStore reports VersionExists for a key that does not exist. Probe parentfile.py: `s.put('t/a', b'x'); s.put_if_absent('t/a/b', b'y')` gives `VersionExists t/a/b` on LocalStore, while MemoryStore and MinIO both succeed. The FileExistsError comes from `final.parent.mkdir(parents=True, exist_ok=True)` because t/a is a file, not from os.link. After that, `get('t/a/b')` raises NotFound, which breaks the contract 'VersionExists whenever the key exists'. commit() then turns this into NotFound on its re-read. This cannot happen through the Table key layout, so it is only a contract divergence.",
+              "fix": "Map only the link's EEXIST. Wrap just `publish(temp, final)` (or catch in a small link wrapper) so that a mkdir FileExistsError surfaces as itself, for example `def _link(src, dst): try: os.link(src, dst) except FileExistsError: raise VersionExists(...)`, passed as the publish callable."
+            }
+          ],
+          "mutations": [
+            "Not run: the kickoff allows mutations only in the 'tests' lens; this is the durability lens.",
+            "Fault injection instead of mutation: lost S3 response after a committed conditional PUT -> handled (commit_id match, no duplicate version, 3 rows)",
+            "Fault injection: 8-process append race, LocalStore -> 120/120 unique contiguous versions, 0 temp files left",
+            "Fault injection: 8-process append race, MinIO S3Store -> 120/120 unique contiguous versions",
+            "Fault injection: 64-thread x 20-round conditional PUT race on MinIO -> 20/20 rounds single winner, first bytes kept"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "lens": "boundary: decode_commit and schema JSON decoding at the trust boundary, plus history() vs snapshot() consistency. I tried to break M1 at HEAD b7f0777 (round 3) and found no blocking or should-fix issue. Evidence: I fed 90 hand-made commit files to decode_commit (probe.py) and 30 hand-made logs to Table.snapshot/scan/history on MemoryStore and LocalStore (probe2.py). Both scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-boundary-3/. The F2 cases are all fixed and each raises CorruptTable: strings, bools or floats where ints belong, null, NaN, Infinity, an int over 4300 digits, nullable given as \"false\" or 0, a field id given as true, an Add with a null path and \"big\" size, Add.stats given as an int or dict, wrong container types at every level (body, schema, fields, field, type, struct), a missing required key, a missing \"struct\", an empty struct, the type \"float64\", duplicate keys at any depth, a non-object or multi-key line, an empty file, a blank line, invalid UTF-8, UTF-16, deep nesting (RecursionError is caught) and a duplicate nested id. A reader-2 protocol line placed before commit_info gives UnsupportedProtocol. The F5 cases are also fixed: snapshot() and history() raise the same error on a gap, an equal or backward timestamp, v0 without metadata, an unknown tag, a second commit_info and a reader bump, and snapshot(0) still works below the bump. No input produced a bare TypeError, KeyError or AttributeError from decode. `make check`: 227 passed, 28 deselected. git status is unchanged; the three ledger/*.md files were already modified before I started and I did not touch them.",
+          "findings": [
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py:40 _inside_table (Add/Remove path check), seen through Table.scan on LocalStore",
+              "scenario": "I hand-wrote a v1 log line {\"add\":{\"path\":\"data/a\\u0000b\",\"size\":1}}. decode_commit accepts it and snapshot() returns a file 'data/a\\x00b'. On LocalStore, scan() then raises a bare builtins.ValueError('embedded null byte'), which the design (section 3 error table) treats as a caller bug. The same log on MemoryStore raises NotFound. A lone surrogate path \"data/\\ud800\" (also reachable from the raw bytes \\xed\\xa0\\x80, because json.loads decodes bytes with surrogatepass) gives a bare UnicodeEncodeError on LocalStore. So the two stores report the same corrupt log differently, and neither reports it as CorruptTable.",
+              "fix": "Reject keys that cannot be stored, at the boundary. One line in _inside_table (and in store.checked, so every store behaves alike): `if '\\x00' in path: raise ValueError(...)` plus `path.encode()` to reject lone surrogates. The ValueError then becomes CorruptTable in decode_commit. Test: decoding those two Add lines raises CorruptTable."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py Add/Txn/Protocol/Field (no value range checks)",
+              "scenario": "Hand-made log lines decode without error: {\"add\":{\"path\":\"data/x\",\"size\":-1}}, {\"txn\":{\"app_id\":\"a\",\"version\":-1}}, a field with id -1 and next_field_id 0, and {\"protocol\":{\"min_reader_version\":0,\"min_writer_version\":-7}}. In probe2, v1 set Protocol(1,2), which correctly blocks append. A v2 line Protocol(0,-7) then becomes the latest protocol, and append() succeeds and returns version 3. Every value has the right type but is outside the valid range, and replay accepts it into the snapshot without any check.",
+              "fix": "Add range checks in __post_init__, which decode already turns into CorruptTable: Protocol versions >= 1, Add.size >= 0, Field.id >= 1. Txn.version >= 0 can wait until T23 if preferred. Test: each of these lines raises CorruptTable."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/table.py:73 Table.history vs log.load_snapshot",
+              "scenario": "`t = Table(MemoryStore(), 't', clock)`, a public constructor that skips open's check, on an empty log: t.snapshot() raises NotFound('no commits under t/_log/') but t.history() raises CorruptTable('the log is empty'). The same error shows when the log is deleted after Table.open. These are the only inputs where history and snapshot disagree; on every corrupt log I tried they raise the same error.",
+              "fix": "Have history() start from the same list_versions check that load_snapshot uses. For example, raise NotFound when `list_versions(...)` is empty before calling replay, or move the empty-log NotFound into one shared helper that both call."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py:40 _inside_table (no data/ or _log/ restriction)",
+              "scenario": "{\"add\":{\"path\":\"_log/00000000000000000000.json\",\"size\":1}} decodes, and snapshot().files then lists the table's own commit file as a data file. scan() raises a bare pyarrow.lib.ArrowInvalid ('Parquet magic bytes not found') on both stores. M1 suffers no data loss today. Once M6 vacuum deletes tombstoned paths, a later Remove of that path would let vacuum delete commit v0.",
+              "fix": "Reject Add/Remove paths whose first segment is `_log` (a single check in _inside_table). Alternatively, record it as a decision before M6 vacuum. Test: decoding that line raises CorruptTable."
+            }
+          ],
+          "mutations": [
+            "none run: this lens is boundary, and the kickoff allows mutations only in the tests lens"
+          ],
+          "verdict": "APPROVE"
+        },
+        {
+          "lens": "tests (test strength via mutation, M1 at b7f0777 on m1-log-replay, after review round 3)",
+          "findings": [
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py LocalStore.put/_write (pre-existing, not in round 3); tests/contract/test_store_contract.py has no file-vs-directory key case",
+              "scenario": "Store copy of HEAD, scratch script /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-tests-3/probe2.py. LocalStore: put('t/q/b') then put('t/q') raises a bare IsADirectoryError; put('t/a') then put('t/a/b') raises a bare FileExistsError. MemoryStore accepts both keys and lists ['t/q','t/q/b']. The ObjectStore contract differs between stores and no contract test covers it. Table never writes keys like this (log keys are <root>/_log/<20 digits>.json and data keys are <root>/data/<hex>.parquet), so no M1 user hits it.",
+              "fix": "Record it as a known contract limit, or add one contract case in M2+ that expects the same exception from every store. Not needed for M1."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/actions.py _inside_table / decode_commit",
+              "scenario": "decode_commit(INFO + b'{\"add\":{\"path\":\"data/a\\\\u0000b\",\"size\":1}}\\n') decodes without error. Table.scan on LocalStore then calls store.get('wiki/data/a\\x00b'), which raises a bare ValueError('embedded null byte') instead of CorruptTable or NotFound. This needs a hand-corrupted log.",
+              "fix": "Add '\\x00' in path to the _inside_table rejection, plus one more id in test_decode_of_an_action_path_outside_the_table_raises_corrupt_table. Optional."
+            },
+            {
+              "severity": "nit",
+              "where": "tests/unit/test_s3_store.py (offline S3 coverage)",
+              "scenario": "Under the default `make test`, three S3 mutations SURVIVED with 227 passed: dropping checked_prefix in S3Store.list, dropping checked() in S3Store._key, and leaving NoSuchKey unmapped in S3Store.get. Under `make it` against MinIO all three are CAUGHT (14, 4 and 3 failures). ci.yml runs `make up` then `make it`, so CI does catch them. Only a local `make check` run misses them.",
+              "fix": "None needed, because CI runs `make it`. If wanted, add Stubber cases to test_s3_store.py for get->NoSuchKey->NotFound and for a '../a' key raising ValueError, so a local `make check` catches them too."
+            }
+          ],
+          "mutations": [
+            "Setup: all mutations ran in an isolated copy of HEAD (git archive) under /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-tests-3/repo{,2}. Each was reverted with git checkout after its run, and both copies ended with git status clean. The project checkout was never mutated: src/ and tests/ have no changes there. Its only dirty files are ledger/STATE.md, ledger/decisions.md and ledger/errors.md, which were already modified before this review started. Baseline: make check 227 passed; make it against a private MinIO on port 19003: 28 passed.",
+            "M1 remove f.flush() before os.fsync (F1) -> CAUGHT, 2 failed (test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put] and [put_if_absent])",
+            "M2 skip the type check on commit_info.timestamp_ms (F2) -> CAUGHT, 3 failed (timestamp-as-string, -as-bool, -as-float)",
+            "M3 drop checked_prefix in LocalStore.list (F4) -> CAUGHT, 14 failed",
+            "M4 drop checked_prefix in MemoryStore.list (F4) -> CAUGHT, 14 failed (14 with IT)",
+            "M5 remove the writer gate before the data put in Table.append (F3) -> CAUGHT, 1 failed (test_append_refuses_a_table_with_a_newer_writer_version: store.list('wiki/data/') is not empty)",
+            "M6 retry every 409, not only ConditionalRequestConflict (F6) -> CAUGHT, 1 failed (test_put_if_absent_raises_any_other_409_without_retrying)",
+            "M7 drop the nullable bool type check (F2) -> CAUGHT, 1 failed",
+            "M8 _typed uses isinstance, so bool counts as int (F2) -> CAUGHT, 4 failed",
+            "M9 history() skips replay validation (F5) -> CAUGHT, 8 failed",
+            "M10 drop checked() in LocalStore.delete (F4) -> CAUGHT, 4 failed",
+            "M11 drop checked() in MemoryStore.delete (F4) -> CAUGHT, 4 failed",
+            "M12 version regex [0-9]{20} -> \\d{20} (F8) -> CAUGHT, 1 failed",
+            "M13 LocalStore._info re-raises FileNotFoundError (F8) -> CAUGHT, 1 failed",
+            "M14 allow an empty struct type in Field (F8) -> CAUGHT, 2 failed",
+            "M15 S3Store does not strip '/' from its prefix (F6) -> CAUGHT, 3 failed",
+            "M16 drop the strictly-increasing timestamp check in replay -> CAUGHT, 5 failed",
+            "M17 commit timestamp = clock() with no max(read+1) -> CAUGHT, 5 failed",
+            "M18 lost-ack commit_id check removed (always re-raise) -> CAUGHT, 1 failed",
+            "M19 LocalStore.get stops mapping IsADirectoryError/NotADirectoryError -> CAUGHT, 1 failed",
+            "M20 append skips the schema check -> CAUGHT, 3 failed",
+            "M21 writer gate removed from commit() -> CAUGHT, 1 failed",
+            "M22 fsync only the immediate parent directory -> CAUGHT, 2 failed",
+            "M23 drop the remove-of-non-live-path check in commit() -> CAUGHT, 2 failed",
+            "M24 tombstone timestamp = 0 -> CAUGHT, 4 failed",
+            "M25 drop the decode-time reader-version pre-check -> CAUGHT, 2 failed",
+            "M26 drop checked_prefix in S3Store.list -> SURVIVED make test (227 passed); CAUGHT make it, 14 failed",
+            "M27 S3 412 not mapped to VersionExists -> CAUGHT, 1 failed under make test; 5 failed with IT",
+            "M28 _inside_table rejects only '..' -> CAUGHT, 8 failed",
+            "M29 S3Store.list returns raw keys with the prefix -> CAUGHT, 3 failed under make test; 6 failed with IT",
+            "M30 drop checked() in S3Store._key -> SURVIVED make test (227 passed); CAUGHT make it, 4 failed",
+            "M31 S3Store.get leaves NoSuchKey unmapped -> SURVIVED make test (227 passed); CAUGHT make it, 3 failed",
+            "M32 drop the duplicate-JSON-key object_pairs_hook (round 3) -> CAUGHT, 3 failed",
+            "M33 LocalStore.__init__ does not fsync the parents of the directories it creates (round 3) -> CAUGHT, 1 failed",
+            "M34 history() reads every commit before replay (round 3 lazy read) -> CAUGHT, 2 failed",
+            "M36 LocalStore.list stops hiding .lakelog-tmp/ -> CAUGHT, 1 failed",
+            "M37 LocalStore.list drops the S_ISREG filter -> CAUGHT, 3 failed",
+            "Total: 36 mutations. 33 CAUGHT under make test; the 3 S3-only survivors (M26, M30, M31) are CAUGHT under make it, which ci.yml runs."
+          ],
+          "verdict": "APPROVE"
+        }
+      ]
+    }
+  ],
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Fix"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Verify"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "fix-round-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Fix",
+      "agentId": "a356c9a2390c75b6c",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796846523415,
+      "queuedAt": 1796846523391,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests/contract/test_store_contract.py:206: assert [0] == [7…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: make milestone M1 of lakelog (a mini Delta Lake in Python) mergeable by fixing the review findings below, test-first. Round 1.\nYou are the python-agent (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/python-agent.md). Skills to load (SKI…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847005040,
+      "tokens": 135227,
+      "toolCalls": 30,
+      "durationMs": 481616,
+      "resultPreview": "{\"fixed\":[\"F1 store.py LocalStore._write: f.flush() before os.fsync. New test test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put|put_if_absent] fails on the old code (fsync saw [0], expected [72]) and passes now.\",\"F2 actions.py: new _typed() helper and a HINTS table (get_type_hints) give exact type checks in _flat, _field and _action (int but not bool, str, str|None, bool, dict, list…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "verify-durability-r1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a62cffe4e9b9e9f0d",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847005068,
+      "queuedAt": 1796847005050,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "durability: atomicity and durability of LocalStore, MemoryS…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 1. You are an independent reviewer with the \"durability\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847280363,
+      "tokens": 94743,
+      "toolCalls": 19,
+      "durationMs": 275294,
+      "resultPreview": "{\"lens\":\"durability: atomicity and durability of LocalStore, MemoryStore and S3Store (fsync order, os.link claim, temp cleanup, directory fsync, key/prefix validation, list semantics, NotFound mapping, S3 412/409). Runs at d5b42fa: make check 198 passed; make up + make it 28 passed against MinIO. Adversarial scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "verify-boundary-r1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a63444895e12b0d7d",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847005068,
+      "queuedAt": 1796847005050,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "boundary (decode_commit, schema JSON decoding, history() vs…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 1. You are an independent reviewer with the \"boundary\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847227623,
+      "tokens": 92644,
+      "toolCalls": 17,
+      "durationMs": 221979,
+      "resultPreview": "{\"lens\":\"boundary (decode_commit, schema JSON decoding, history() vs snapshot() consistency). make check at d5b42fa: 198 passed. I ran about 110 hand-made malformed commits through decode_commit (probe_decode.py), plus 200k random mutations of a valid commit (fuzz.py): 0 bare exceptions apart from RecursionError. I also ran table-level probes (probe_table.py). All scripts are in /tmp/claude-1000/-…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "verify-tests-r1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a3038f21d6868b40c",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847005068,
+      "queuedAt": 1796847005050,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests (test strength via mutation, read-only review of M1 a…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 1. You are an independent reviewer with the \"tests\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847295076,
+      "tokens": 125877,
+      "toolCalls": 34,
+      "durationMs": 289429,
+      "resultPreview": "{\"lens\":\"tests (test strength via mutation, read-only review of M1 after review round 1, branch m1-log-replay @ d5b42fa)\",\"findings\":[{\"severity\":\"should-fix\",\"where\":\"src/lakelog/table.py Table.history (F5 only partly fixed); tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table\",\"scenario\":\"F5 asked that history() raise CorruptTable on the same logs that snapshot(…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "fix-round-2",
+      "phaseIndex": 1,
+      "phaseTitle": "Fix",
+      "agentId": "a6e8dd0568948c91f",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847295117,
+      "queuedAt": 1796847295108,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "FAILED tests/unit/test_actions.py::test_decode_of_a_patholo…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: make milestone M1 of lakelog (a mini Delta Lake in Python) mergeable by fixing the review findings below, test-first. Round 2.\nYou are the python-agent (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/python-agent.md). Skills to load (SKI…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847507868,
+      "tokens": 107785,
+      "toolCalls": 25,
+      "durationMs": 212750,
+      "resultPreview": "{\"fixed\":[\"durability-1 (directory fsync chain): LocalStore._write now fsyncs final.parent and every ancestor up to and including the store root after publish, on every write. That also closes the race where another writer created the directory but had not fsynced it yet. New contract test: on a fresh root, put_if_absent syncs t/_log, t and the root, and a second put syncs t/_log.\",\"boundary-1 (Re…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "verify-durability-r2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "aaf1cddb426cb0d90",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847507903,
+      "queuedAt": 1796847507880,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "durability (LocalStore / MemoryStore / S3Store: fsync order…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 2. You are an independent reviewer with the \"durability\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847823129,
+      "tokens": 90371,
+      "toolCalls": 17,
+      "durationMs": 315225,
+      "resultPreview": "{\"lens\":\"durability (LocalStore / MemoryStore / S3Store: fsync order, os.link claims, temp cleanup, directory fsync, key/prefix validation, list semantics, NotFound mapping, S3 412/409 mapping). Ran: make check (218 passed), make up + make it (28 passed on MinIO). Scratch scripts are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/verify-durabil…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "verify-boundary-r2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "acf8c5285693940ff",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847507903,
+      "queuedAt": 1796847507881,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "boundary: decode_commit and schema JSON decoding, history()…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 2. You are an independent reviewer with the \"boundary\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56…",
+      "promptFramed": true,
+      "lastProgressAt": 1796847787096,
+      "tokens": 99794,
+      "toolCalls": 22,
+      "durationMs": 279185,
+      "resultPreview": "{\"lens\":\"boundary: decode_commit and schema JSON decoding, history() vs snapshot() consistency (HEAD 98a4be7, branch m1-log-replay; make check green: 218 passed, 28 deselected)\",\"findings\":[{\"severity\":\"should-fix\",\"where\":\"src/lakelog/table.py Table.history (eager list(read_commits(...)) before replay)\",\"scenario\":\"Log: v0 valid; v1 = commit_info + {\\\"domain\\\":{}} (unknown tag under reader 1), or…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "verify-tests-r2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a6c428e728ac05911",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796847507904,
+      "queuedAt": 1796847507881,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests (mutation strength of the M1 suite at HEAD 98a4be7, b…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 2. You are an independent reviewer with the \"tests\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18…",
+      "promptFramed": true,
+      "lastProgressAt": 1796848431605,
+      "tokens": 139582,
+      "toolCalls": 48,
+      "durationMs": 923689,
+      "resultPreview": "{\"lens\":\"tests (mutation strength of the M1 suite at HEAD 98a4be7, branch m1-log-replay)\",\"findings\":[{\"severity\":\"should-fix\",\"where\":\"src/lakelog/log.py:51 (load_snapshot `if target not in found`) / tests/test_log.py::test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load\",\"scenario\":\"Mutation M32 replaces `if target not in found:` with `if False:`. All 218 unit and 28 integration tes…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 9,
+      "label": "fix-round-3",
+      "phaseIndex": 1,
+      "phaseTitle": "Fix",
+      "agentId": "a0f56a791cea769c7",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796848431625,
+      "queuedAt": 1796848431614,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "FAILED tests/contract/test_store_contract.py::test_local_st…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: make milestone M1 of lakelog (a mini Delta Lake in Python) mergeable by fixing the review findings below, test-first. Round 3.\nYou are the python-agent (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/python-agent.md). Skills to load (SKI…",
+      "promptFramed": true,
+      "lastProgressAt": 1796848710950,
+      "tokens": 95653,
+      "toolCalls": 20,
+      "durationMs": 279325,
+      "resultPreview": "{\"fixed\":[\"R3-root-fsync (durability verify): if the LocalStore root does not exist yet, LocalStore.__init__ now creates it and fsyncs the parent of every directory it creates. The directory-fsync code was pulled out into _fsync_dir, which _write reuses. New test: test_local_store_on_a_missing_root_fsyncs_the_parent_of_every_directory_it_creates (root base/newroot; asserts '.' and 'base' are fsync…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 10,
+      "label": "verify-durability-r3",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "ac32f95fec395de32",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796848710975,
+      "queuedAt": 1796848710959,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "durability: LocalStore, MemoryStore and S3Store (fsync orde…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 3. You are an independent reviewer with the \"durability\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/…",
+      "promptFramed": true,
+      "lastProgressAt": 1796849068711,
+      "tokens": 101000,
+      "toolCalls": 23,
+      "durationMs": 357735,
+      "resultPreview": "{\"lens\":\"durability: LocalStore, MemoryStore and S3Store (fsync order, os.link claim, temp cleanup, directory fsync, key and prefix checks, list semantics, NotFound mapping, S3 412/409 mapping). Checked at HEAD b7f0777 on m1-log-replay. `make check`: 227 passed. `make up` then `make it`: 28 passed, and the S3 contract params now run against MinIO. Scratch probes are in /tmp/claude-1000/-home-user-…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 11,
+      "label": "verify-boundary-r3",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a71ef431eabb55d10",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796848710976,
+      "queuedAt": 1796848710959,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "boundary: decode_commit and schema JSON decoding at the tru…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 3. You are an independent reviewer with the \"boundary\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56…",
+      "promptFramed": true,
+      "lastProgressAt": 1796848941184,
+      "tokens": 98631,
+      "toolCalls": 14,
+      "durationMs": 229642,
+      "resultPreview": "{\"lens\":\"boundary: decode_commit and schema JSON decoding at the trust boundary, plus history() vs snapshot() consistency. I tried to break M1 at HEAD b7f0777 (round 3) and found no blocking or should-fix issue. Evidence: I fed 90 hand-made commit files to decode_commit (probe.py) and 30 hand-made logs to Table.snapshot/scan/history on MemoryStore and LocalStore (probe2.py). Both scripts are in /t…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 12,
+      "label": "verify-tests-r3",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "aaa0627826c3806ee",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796848710976,
+      "queuedAt": 1796848710959,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests (test strength via mutation, M1 at b7f0777 on m1-log-…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\n\nGoal: adversarially verify that milestone M1 of lakelog (mini Delta Lake in Python) is correct after review round 3. You are an independent reviewer with the \"tests\" lens; you NEVER patch src or tests (scratch scripts go in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18…",
+      "promptFramed": true,
+      "lastProgressAt": 1796849829402,
+      "tokens": 134517,
+      "toolCalls": 51,
+      "durationMs": 1117858,
+      "resultPreview": "{\"lens\":\"tests (test strength via mutation, M1 at b7f0777 on m1-log-replay, after review round 3)\",\"findings\":[{\"severity\":\"nit\",\"where\":\"src/lakelog/store.py LocalStore.put/_write (pre-existing, not in round 3); tests/contract/test_store_contract.py has no file-vs-directory key case\",\"scenario\":\"Store copy of HEAD, scratch script /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49d…"
+    }
+  ],
+  "totalTokens": 1315824,
+  "totalToolCalls": 320
+}

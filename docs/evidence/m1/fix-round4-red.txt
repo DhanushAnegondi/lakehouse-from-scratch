@@ -1,0 +1,15 @@
+tests/contract/test_store_contract.py:124: Failed
+=========================== short test summary info ============================
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[add-log-file]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[add-outside-data]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[remove-outside-data]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[nul]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[neg-size]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[neg-txn]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[protocol-0]
+FAILED tests/unit/test_actions.py::test_an_action_value_out_of_range_raises_value_error[id-0]
+FAILED tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[memory-.lakelog-tmp/a]
+FAILED tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[memory-t/a\x00b]
+FAILED tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[local-.lakelog-tmp/a]
+FAILED tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[local-t/a\x00b]
+12 failed, 132 passed, 28 deselected in 0.93s

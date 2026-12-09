@@ -1,0 +1,31 @@
+# Round 3 RED: new tests on unchanged src (HEAD 98a4be7)
+# Command: uv run pytest -q tests
+E       AssertionError: assert {'.', 'base',...wroot/t/_log'} <= {'base/newroo...wroot/t/_log'}
+E         Extra items in the left set:
+E         '.'
+E         'base'
+E                   lakelog.errors.UnsupportedProtocol: commit needs reader version 2; lakelog reads version 1
+E                   lakelog.errors.UnsupportedProtocol: commit needs reader version 2; lakelog reads version 1
+E       Failed: DID NOT RAISE CorruptTable
+E       Failed: DID NOT RAISE CorruptTable
+E       Failed: DID NOT RAISE CorruptTable
+FAILED tests/contract/test_store_contract.py::test_local_store_on_a_missing_root_fsyncs_the_parent_of_every_directory_it_creates
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[unknown-tag-in-v1-then-reader-bump]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[timestamp-goes-back-then-reader-bump]
+FAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-tag-in-one-line]
+FAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-key-in-an-action]
+FAILED tests/unit/test_actions.py::test_decode_raises_corrupt_table[duplicate-commit-info-in-one-line]
+6 failed, 221 passed, 28 deselected in 25.24s
+
+# Mutant M29 applied to src/lakelog/replay.py; command: uv run pytest -q tests/unit/test_replay.py
+FAILED tests/unit/test_replay.py::test_replay_raises_corrupt_table[v0-without-protocol-that-v1-supplies]
+FAILED tests/unit/test_replay.py::test_replay_raises_corrupt_table[v0-without-metadata-that-v1-supplies]
+2 failed, 22 passed in 0.27s
+
+# Mutant M32 applied to src/lakelog/log.py; command: uv run pytest -q tests/test_log.py
+FAILED tests/test_log.py::test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load
+1 failed, 9 passed in 0.21s
+
+# Mutant M48 applied to src/lakelog/log.py; command: uv run pytest -q tests/test_log.py
+FAILED tests/test_log.py::test_load_snapshot_of_a_version_outside_the_log_raises_not_found[negative]
+1 failed, 9 passed in 0.22s

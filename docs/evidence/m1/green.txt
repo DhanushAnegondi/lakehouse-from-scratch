@@ -1,0 +1,30 @@
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+39 files already formatted
+uv run mypy
+Success: no issues found in 25 source files
+uv run pytest
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 153 items / 17 deselected / 136 selected
+
+tests/contract/test_store_contract.py ................................   [ 23%]
+tests/property/test_replay_model.py .                                    [ 24%]
+tests/property/test_table_model.py .                                     [ 25%]
+tests/test_commit.py ............                                        [ 33%]
+tests/test_log.py .........                                              [ 40%]
+tests/test_smoke.py .                                                    [ 41%]
+tests/test_table.py ....................                                 [ 55%]
+tests/unit/test_actions.py ................................              [ 79%]
+tests/unit/test_replay.py ......................                         [ 95%]
+tests/unit/test_schema.py ......                                         [100%]
+
+===================== 136 passed, 17 deselected in 21.01s ======================

@@ -28,12 +28,19 @@ dev = [
 line-length = 110
 extend-exclude = ["docs"]  # design docs and verbatim captured prototypes are not project code
 
+[tool.ruff.lint.isort]
+known-first-party = ["lakelog", "tests"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pyarrow.*", "duckdb.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

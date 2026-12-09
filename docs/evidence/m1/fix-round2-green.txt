@@ -1,0 +1,84 @@
+# M1 fix round 2: GREEN runs
+
+## make check
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+40 files already formatted
+uv run mypy
+Success: no issues found in 26 source files
+uv run pytest
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 246 items / 28 deselected / 218 selected
+tests/contract/test_store_contract.py .................................. [ 15%]
+........................                                                 [ 26%]
+tests/property/test_replay_model.py .                                    [ 27%]
+tests/property/test_table_model.py .                                     [ 27%]
+tests/test_commit.py ............                                        [ 33%]
+tests/test_log.py .........                                              [ 37%]
+tests/test_smoke.py .                                                    [ 37%]
+tests/test_table.py ...........................                          [ 50%]
+tests/unit/test_actions.py ............................................. [ 70%]
+.........................                                                [ 82%]
+tests/unit/test_replay.py ......................                         [ 92%]
+tests/unit/test_s3_store.py ............                                 [ 97%]
+tests/unit/test_schema.py .....                                          [100%]
+===================== 218 passed, 28 deselected in 23.47s ======================
+
+## make up && make it (uv run pytest -m integration -rs -v) against MinIO; S3 contract cases RUN, none skipped
+docker compose up -d --wait
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/bin/python3
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collecting ... collected 246 items / 218 deselected / 28 selected
+tests/contract/test_store_contract.py::test_get_of_a_missing_key_raises_not_found[s3] PASSED [  3%]
+tests/contract/test_store_contract.py::test_put_then_get_returns_the_bytes_and_a_second_put_overwrites[s3] PASSED [  7%]
+tests/contract/test_store_contract.py::test_second_put_if_absent_raises_version_exists_and_keeps_the_first_bytes[s3-identical-bytes] PASSED [ 10%]
+tests/contract/test_store_contract.py::test_second_put_if_absent_raises_version_exists_and_keeps_the_first_bytes[s3-different-bytes] PASSED [ 14%]
+tests/contract/test_store_contract.py::test_put_if_absent_refuses_a_key_written_by_put[s3] PASSED [ 17%]
+tests/contract/test_store_contract.py::test_delete_removes_a_key_and_a_missing_key_is_not_an_error[s3] PASSED [ 21%]
+tests/contract/test_store_contract.py::test_list_returns_object_info_for_every_key_under_the_prefix_sorted_by_key[s3] PASSED [ 25%]
+tests/contract/test_store_contract.py::test_list_of_a_missing_prefix_is_empty[s3] PASSED [ 28%]
+tests/contract/test_store_contract.py::test_list_omits_deleted_keys[s3] PASSED [ 32%]
+tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[s3-/t/a] PASSED [ 35%]
+tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[s3-t/../a] PASSED [ 39%]
+tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[s3-../a] PASSED [ 42%]
+tests/contract/test_store_contract.py::test_a_key_that_is_absolute_or_climbs_raises_value_error[s3-t/./../../a] PASSED [ 46%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-/] PASSED [ 50%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-/t] PASSED [ 53%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-/t/] PASSED [ 57%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-..] PASSED [ 60%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-../] PASSED [ 64%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-t/..] PASSED [ 67%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-t/../] PASSED [ 71%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-.] PASSED [ 75%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-t//] PASSED [ 78%]
+tests/contract/test_store_contract.py::test_a_list_prefix_that_is_absolute_or_climbs_raises_value_error[s3-t/./a] PASSED [ 82%]
+tests/contract/test_store_contract.py::test_get_of_a_key_that_is_only_a_directory_raises_not_found_and_delete_leaves_it[s3] PASSED [ 85%]
+tests/contract/test_store_contract.py::test_sixteen_racing_put_if_absent_calls_have_exactly_one_winner[s3] PASSED [ 89%]
+tests/contract/test_store_contract.py::test_mtime_comes_from_storage_not_from_a_writer_clock[s3] PASSED [ 92%]
+tests/integration/test_minio_conditional_put.py::test_second_put_if_absent_on_same_key_is_rejected_with_412 PASSED [ 96%]
+tests/integration/test_minio_conditional_put.py::test_racing_writers_on_one_key_produce_exactly_one_winner PASSED [100%]
+====================== 28 passed, 218 deselected in 2.19s ======================
+it_exit=0
+
+## make down
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 

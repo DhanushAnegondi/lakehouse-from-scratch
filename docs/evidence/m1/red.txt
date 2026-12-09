@@ -1,0 +1,104 @@
+
+==================================== ERRORS ====================================
+____________ ERROR collecting tests/contract/test_store_contract.py ____________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/contract/test_store_contract.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/contract/test_store_contract.py:12: in <module>
+    from lakelog.errors import NotFound, VersionExists
+E   ModuleNotFoundError: No module named 'lakelog.errors'
+_____________ ERROR collecting tests/property/test_replay_model.py _____________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_replay_model.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/property/test_replay_model.py:8: in <module>
+    from lakelog.actions import (
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+_____________ ERROR collecting tests/property/test_table_model.py ______________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_table_model.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/property/test_table_model.py:8: in <module>
+    from lakelog.actions import Version
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+____________________ ERROR collecting tests/test_commit.py _____________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_commit.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_commit.py:2: in <module>
+    from lakelog.actions import Action, Add, Metadata, Protocol, Remove, decode_commit
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+______________________ ERROR collecting tests/test_log.py ______________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_log.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_log.py:2: in <module>
+    from lakelog.actions import Add, Protocol, Version
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+_____________________ ERROR collecting tests/test_table.py _____________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_table.py:10: in <module>
+    from lakelog.actions import Add, Protocol, Remove, Version, encode_commit
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+_________________ ERROR collecting tests/unit/test_actions.py __________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_actions.py:5: in <module>
+    from lakelog.actions import (
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+__________________ ERROR collecting tests/unit/test_replay.py __________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_replay.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_replay.py:4: in <module>
+    from lakelog.actions import Add, Commit, Metadata, Protocol, Remove, Txn, Unknown, Version
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+__________________ ERROR collecting tests/unit/test_schema.py __________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_schema.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_schema.py:5: in <module>
+    from lakelog.actions import Metadata, decode_commit, encode_commit, schema_from_arrow, schema_to_arrow
+E   ModuleNotFoundError: No module named 'lakelog.actions'
+=========================== short test summary info ============================
+ERROR tests/contract/test_store_contract.py
+ERROR tests/property/test_replay_model.py
+ERROR tests/property/test_table_model.py
+ERROR tests/test_commit.py
+ERROR tests/test_log.py
+ERROR tests/test_table.py
+ERROR tests/unit/test_actions.py
+ERROR tests/unit/test_replay.py
+ERROR tests/unit/test_schema.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 9 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 deselected, 9 errors in 0.67s

@@ -2,6 +2,34 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-010 (2026-12-09) fsync before flush: commits durable at 0 bytes (found by Gemini 4 Neon)
+- Symptom: A monkeypatched `os.fsync` saw the temp file at size 0, expecting 71 or 72. `make check` was green: no test looked at durability.
+- Root cause: `open("wb")` is buffered. `os.fsync(f.fileno())` ran before `flush()`, so the bytes were still in Python's buffer and not yet in the OS.
+- Fix: `f.flush()` before `os.fsync` (d5b42fa). Check: `test_local_write_fsyncs_the_temp_file_with_every_byte_in_it[put|put_if_absent]`.
+  A verifier mutation (remove the flush) was CAUGHT in rounds 2 and 3.
+
+## E-009 (2026-12-09) Trust boundary accepted wrongly typed values
+- Symptom: `"timestamp_ms":"1000"` raised a bare `TypeError` later; `"nullable":"false"` silently became nullable=True;
+  `True` passed as an int; a duplicate JSON key silently dropped an `Add`; deep nesting raised `RecursionError`.
+- Root cause: `decode_commit` checked structure, not value types; `json.loads` resolves duplicate keys as last-wins.
+- Fix: exact type checks via type hints, `object_pairs_hook` that rejects duplicate keys, and `RecursionError` mapped to `CorruptTable`
+  (rounds 1 to 3). Action value ranges were bounded in 71b81ee. Check: 30+ decode cases plus a 200k-input fuzz run by the boundary verifier.
+
+## E-008 (2026-12-09) A surviving mutation exposed an untested `delete` key check, and three later survivors exposed a gap check
+- M4 (round 0): dropping `checked()` in `delete` passed all 136 tests. M29, M32 and M48 (round 2): the in-loop v0 check, the
+  gap-in-target check and the negative-version bound all survived. All were killed by new tests in rounds 1 to 3.
+- Lesson: L-004.
+
+## E-007 (2026-12-09) mypy: constrained TypeVar rejects a union argument
+- Symptom: `Value of type variable T cannot be Add | Remove | Protocol | Txn` in actions.py.
+- Root cause: A constrained TypeVar (`TypeVar("T", A, B)`) must resolve to exactly one listed type; a union never matches.
+- Fix: A bound TypeVar (`T: Add | Remove | Protocol | Txn | CommitInfo`). Check: mypy --strict in `make check`.
+
+## E-006 (2026-12-09) Pre-commit ruff re-sorted imports that `make check` accepted
+- Symptom: The hook's `ruff check --fix` moved `from lakelog...` imports into a different block in 9 test files, although `make check` passed.
+- Root cause: isort first-party detection differed between whole-tree runs and per-file hook runs (`lakelog` lives in `src/`; `tests` is a package).
+- Fix: `[tool.ruff.lint.isort] known-first-party = ["lakelog", "tests"]`. Check: hook and gate now agree (the commit passed both).
+
 ## E-005 (2026-12-09) Cannot create the GitHub repo from this session
 - Symptom: `gh repo create` -> `does not have the correct permissions to execute CreateRepository`.
 - Root cause: The session token is a GitHub App user token (`ghu_`) without repo-creation scope.

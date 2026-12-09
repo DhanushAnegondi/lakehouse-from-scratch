@@ -1,0 +1,49 @@
+# M1 fix round 1: GREEN
+
+$ make check
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 226 items / 28 deselected / 198 selected
+
+tests/contract/test_store_contract.py .................................. [ 17%]
+.......................                                                  [ 28%]
+tests/property/test_replay_model.py .                                    [ 29%]
+tests/property/test_table_model.py .                                     [ 29%]
+tests/test_commit.py ............                                        [ 35%]
+tests/test_log.py .........                                              [ 40%]
+tests/test_smoke.py .                                                    [ 40%]
+tests/test_table.py ........................                             [ 53%]
+tests/unit/test_actions.py ............................................. [ 75%]
+..........                                                               [ 80%]
+tests/unit/test_replay.py ......................                         [ 91%]
+tests/unit/test_s3_store.py ...........                                  [ 97%]
+tests/unit/test_schema.py .....                                          [100%]
+
+===================== 198 passed, 28 deselected in 23.86s ======================
+
+$ make up && make it; make down
+uv run pytest -m integration
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 226 items / 198 deselected / 28 selected
+
+tests/contract/test_store_contract.py ..........................         [ 92%]
+tests/integration/test_minio_conditional_put.py ..                       [100%]
+
+====================== 28 passed, 198 deselected in 1.80s ======================
+
+$ mutation: drop checked() in MemoryStore.delete and LocalStore.delete (survived in review), then revert
+8 failed (test_a_key_that_is_absolute_or_climbs_raises_value_error[memory|local-*]): CAUGHT
