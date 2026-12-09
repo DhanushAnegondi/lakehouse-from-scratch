@@ -13,7 +13,7 @@ from lakelog.commit import Transaction, commit
 from lakelog.errors import CorruptTable, NotFound, SchemaMismatch, UnsupportedProtocol, VersionExists
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
-from tests.builders import FIXTURE_FIELDS, Clock, log_keys, put_commit
+from tests.builders import FIXTURE_FIELDS, Clock, genesis, log_keys, put_commit
 from tests.builders import commit as build_commit
 
 BATCHES = [(0, 100), (100, 120), (220, 80)]
@@ -247,22 +247,33 @@ def test_append_refuses_a_table_with_a_newer_writer_version(rows: pa.Table) -> N
     assert store.list("wiki/data/") == []
 
 
+UNKNOWN_TAG = b'{"domain_metadata":{}}\n'
+
+
 @pytest.mark.parametrize(
-    "later",
+    "log",
     [
-        {1: build_commit(1001), 3: build_commit(1003)},
-        {1: build_commit(999)},
-        {1: build_commit(1000)},
+        {0: genesis(1000), 1: build_commit(1001), 3: build_commit(1003)},
+        {0: genesis(1000), 1: build_commit(999)},
+        {0: genesis(1000), 1: build_commit(1000)},
+        {0: genesis(1000), 1: encode_commit(build_commit(1001)) + UNKNOWN_TAG},
+        {0: genesis(1000), 1: encode_commit(build_commit(1001)) * 2},
+        {0: build_commit(1000, Protocol(1, 1), op="create")},
     ],
-    ids=["gap", "timestamp-goes-back", "equal-timestamps"],
+    ids=[
+        "gap",
+        "timestamp-goes-back",
+        "equal-timestamps",
+        "unknown-tag-in-v1",
+        "second-commit-info-in-v1",
+        "v0-without-metadata",
+    ],
 )
-def test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table(
-    rows: pa.Table, later: dict[int, Commit]
-) -> None:
+def test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table(log: dict[int, Commit | bytes]) -> None:
     store = MemoryStore()
-    table = Table.create(store, "wiki", rows.schema, clock=Clock(1000))
-    for version, c in later.items():
+    for version, c in log.items():
         put_commit(store, "wiki", version, c)
+    table = Table.open(store, "wiki")
     with pytest.raises(CorruptTable):
         table.snapshot()
     with pytest.raises(CorruptTable):

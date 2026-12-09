@@ -258,3 +258,33 @@ def test_decode_checks_the_reader_version_before_decoding_any_other_action() -> 
 def test_decode_accepts_a_newer_writer_version() -> None:
     data = INFO + b'{"protocol":{"min_reader_version":1,"min_writer_version":2}}\n'
     assert decode_commit(data) == Commit(CommitInfo(7, "append", "k"), (Protocol(1, 2),))
+
+
+def nested_struct_field(depth: int) -> str:
+    field = '{"id":1,"name":"a","nullable":true,"type":"string"}'
+    for field_id in range(2, depth + 2):
+        field = f'{{"id":{field_id},"name":"s","nullable":true,"type":{{"struct":[{field}]}}}}'
+    return field
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"[" * 100_000,
+        b'{"x":' + b"[" * 100_000 + b"]" * 100_000 + b"}\n",
+        INFO + metadata_line(nested_struct_field(5000), next_field_id="5002"),
+    ],
+    ids=["unclosed-arrays", "deep-arrays", "deep-struct-schema"],
+)
+def test_decode_of_a_pathologically_nested_commit_raises_corrupt_table(data: bytes) -> None:
+    with pytest.raises(CorruptTable):
+        decode_commit(data)
+
+
+@pytest.mark.parametrize("path", ["../x", "", "/abs", "data/../../x", "data//a", "./a"])
+@pytest.mark.parametrize(
+    "action", ['{{"add":{{"path":"{}","size":1}}}}', '{{"remove":{{"path":"{}"}}}}'], ids=["add", "remove"]
+)
+def test_decode_of_an_action_path_outside_the_table_raises_corrupt_table(action: str, path: str) -> None:
+    with pytest.raises(CorruptTable):
+        decode_commit(INFO + action.format(path).encode() + b"\n")

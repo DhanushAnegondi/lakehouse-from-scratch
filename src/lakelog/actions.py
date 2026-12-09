@@ -36,16 +36,27 @@ class Field:
             )
 
 
+def _inside_table(path: str) -> None:
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        raise ValueError(f"path {path!r} must be relative with no empty, '.' or '..' segment")
+
+
 @dataclass(frozen=True, slots=True)
 class Add:
     path: str
     size: int
     stats: str | None = None
 
+    def __post_init__(self) -> None:
+        _inside_table(self.path)
+
 
 @dataclass(frozen=True, slots=True)
 class Remove:
     path: str
+
+    def __post_init__(self) -> None:
+        _inside_table(self.path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,5 +237,5 @@ def decode_commit(data: bytes) -> Commit:
         if tag != "commit_info":
             raise ValueError(f"first line is {tag!r}, not commit_info")
         return Commit(_flat(CommitInfo, body), tuple(_action(t, b) for t, b in rest))
-    except (AttributeError, KeyError, TypeError, ValueError) as e:
+    except (AttributeError, KeyError, RecursionError, TypeError, ValueError) as e:
         raise CorruptTable(f"undecodable commit: {e!r}") from e

@@ -1,0 +1,30 @@
+# M1 fix round 2: RED run of the new tests on unchanged code (base d5b42fa)
+
+## uv run pytest tests/unit/test_actions.py tests/test_table.py tests/contract/test_store_contract.py tests/unit/test_s3_store.py -k 'pathologically or outside_the_table or history_of or every_directory or every_conflict'
+FAILED tests/unit/test_actions.py::test_decode_of_a_pathologically_nested_commit_raises_corrupt_table[unclosed-arrays]
+FAILED tests/unit/test_actions.py::test_decode_of_a_pathologically_nested_commit_raises_corrupt_table[deep-arrays]
+FAILED tests/unit/test_actions.py::test_decode_of_a_pathologically_nested_commit_raises_corrupt_table[deep-struct-schema]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-../x]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-/abs]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-data/../../x]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-data//a]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[add-./a]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-../x]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-/abs]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-data/../../x]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-data//a]
+FAILED tests/unit/test_actions.py::test_decode_of_an_action_path_outside_the_table_raises_corrupt_table[remove-./a]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[unknown-tag-in-v1]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[second-commit-info-in-v1]
+FAILED tests/test_table.py::test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table[v0-without-metadata]
+FAILED tests/contract/test_store_contract.py::test_local_put_if_absent_fsyncs_every_directory_it_creates_and_their_parents
+19 failed, 4 passed, 170 deselected in 1.08s
+
+## The 4 passes are the 3 pre-existing history ids (gap, timestamp-goes-back, equal-timestamps)
+## and the S3 retry-bound test, which guards mutation M10 and is green on correct code.
+## The same S3 test against mutant M10 (store.py: 'if not conflict or attempt == S3_CONFLICT_RETRIES:' -> 'if not conflict:'):
+E       Failed: DID NOT RAISE ClientError
+FAILED tests/unit/test_s3_store.py::test_put_if_absent_raises_once_every_conflict_retry_is_used
+1 failed, 11 deselected in 0.53s

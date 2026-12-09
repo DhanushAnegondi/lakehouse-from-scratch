@@ -8,7 +8,7 @@ from botocore.stub import ANY, Stubber
 from mypy_boto3_s3 import S3Client
 
 from lakelog.errors import VersionExists
-from lakelog.store import ObjectInfo, S3Store
+from lakelog.store import S3_CONFLICT_RETRIES, ObjectInfo, S3Store
 
 KEY = "t/_log/00000000000000000000.json"
 
@@ -36,6 +36,22 @@ def test_put_if_absent_retries_a_conditional_request_conflict(stubbed: tuple[S3S
     )
     stub.add_response("put_object", {}, conditional_put())
     store.put_if_absent(KEY, b"x")
+
+
+def test_put_if_absent_raises_once_every_conflict_retry_is_used(
+    stubbed: tuple[S3Store, Stubber], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, stub = stubbed
+    monkeypatch.setattr("lakelog.store.time.sleep", lambda _: None)
+    for _ in range(S3_CONFLICT_RETRIES + 1):
+        stub.add_client_error(
+            "put_object",
+            "ConditionalRequestConflict",
+            http_status_code=409,
+            expected_params=conditional_put(),
+        )
+    with pytest.raises(ClientError):
+        store.put_if_absent(KEY, b"x")
 
 
 def test_put_if_absent_raises_any_other_409_without_retrying(stubbed: tuple[S3Store, Stubber]) -> None:

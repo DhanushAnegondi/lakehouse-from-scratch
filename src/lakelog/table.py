@@ -21,7 +21,7 @@ from lakelog.actions import (
 from lakelog.commit import Transaction, check_writable, commit
 from lakelog.errors import NotFound, SchemaMismatch
 from lakelog.log import data_key, list_versions, load_snapshot, new_data_path, read_commits
-from lakelog.replay import Snapshot, in_order
+from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
 
 
@@ -69,5 +69,6 @@ class Table:
         return load_snapshot(self.store, self.path, version)
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
-        commits = in_order(read_commits(self.store, self.path, list_versions(self.store, self.path)))
-        return [(v, c.info) for v, c in reversed(list(commits))]
+        commits = list(read_commits(self.store, self.path, list_versions(self.store, self.path)))
+        replay(commits)
+        return [(v, c.info) for v, c in reversed(commits)]

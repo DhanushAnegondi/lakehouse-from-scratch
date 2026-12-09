@@ -132,11 +132,13 @@ class LocalStore:
                 f.flush()
                 os.fsync(f.fileno())
             publish(temp, final)
-            directory = os.open(final.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            parent = final.parent
+            for path in (parent, *parent.parents[: len(parent.relative_to(self.root).parts)]):
+                directory = os.open(path, os.O_RDONLY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
         finally:
             temp.unlink(missing_ok=True)
 
