@@ -1,0 +1,24 @@
+# draft loop (occ_spike.py arm=list, run by the Opus reviewer from the pre-review copy without the gap assert)
+s3 W=16 N=500 base=10.0ms cap=1000.0ms commits=8000 wall=458.5s rate=17/s attempts mean=2.27 p50=1 p99=41 max=308 req/commit=get:11.8,list:2.3,put_commit:2.3,put_data:1.0
+exit=0
+local W=16 N=500 base=10.0ms cap=1000.0ms commits=8000 wall=248.9s rate=32/s attempts mean=3.08 p50=2 p99=18 max=40 req/commit=get:13.6,list:3.1,put_commit:3.1,put_data:1.0
+exit=0
+# MinIO 16x200, instrumented copy (occ_spike_instr.py): draft loop, then relist-until-empty before claim
+s3 W=16 N=200 base=10.0ms cap=1000.0ms commits=3200 wall=247.9s rate=13/s attempts mean=2.87 p50=1 p99=48 max=117 req/commit=get:12.8,list:2.9,put_commit:2.9,put_data:1.0 relist=False
+  winners fetched 0-4: attempts=5985 loss_rate=0.47
+  winners fetched 5-9: attempts=1469 loss_rate=0.97
+  winners fetched 10-14: attempts=1061 loss_rate=0.99
+  winners fetched 15-19: attempts=466 loss_rate=1.00
+  winners fetched 20-24: attempts=137 loss_rate=1.00
+  winners fetched 25-29: attempts=38 loss_rate=0.92
+  winners fetched 30-34: attempts=10 loss_rate=1.00
+  winners fetched 35-39: attempts=2 loss_rate=0.50
+  winners fetched 40-44: attempts=1 loss_rate=1.00
+s3 W=16 N=200 base=10.0ms cap=1000.0ms commits=3200 wall=285.2s rate=11/s attempts mean=4.15 p50=2 p99=21 max=45 req/commit=get:13.6,list:9.4,put_commit:4.2,put_data:1.0 relist=True
+  winners fetched 0-4: attempts=10608 loss_rate=0.75
+  winners fetched 5-9: attempts=1553 loss_rate=0.80
+  winners fetched 10-14: attempts=817 loss_rate=0.76
+  winners fetched 15-19: attempts=267 loss_rate=0.77
+  winners fetched 20-24: attempts=31 loss_rate=0.71
+  winners fetched 25-29: attempts=9 loss_rate=0.89
+  winners fetched 35-39: attempts=1 loss_rate=1.00
