@@ -259,6 +259,12 @@ UNKNOWN_TAG = b'{"domain_metadata":{}}\n'
         {0: genesis(1000), 1: encode_commit(build_commit(1001)) + UNKNOWN_TAG},
         {0: genesis(1000), 1: encode_commit(build_commit(1001)) * 2},
         {0: build_commit(1000, Protocol(1, 1), op="create")},
+        {
+            0: genesis(1000),
+            1: encode_commit(build_commit(1001)) + UNKNOWN_TAG,
+            2: build_commit(1002, Protocol(2, 2)),
+        },
+        {0: genesis(1000), 1: build_commit(500), 2: build_commit(1002, Protocol(2, 2))},
     ],
     ids=[
         "gap",
@@ -267,6 +273,8 @@ UNKNOWN_TAG = b'{"domain_metadata":{}}\n'
         "unknown-tag-in-v1",
         "second-commit-info-in-v1",
         "v0-without-metadata",
+        "unknown-tag-in-v1-then-reader-bump",
+        "timestamp-goes-back-then-reader-bump",
     ],
 )
 def test_history_of_a_log_that_snapshot_rejects_raises_corrupt_table(log: dict[int, Commit | bytes]) -> None:

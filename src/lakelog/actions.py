@@ -183,8 +183,15 @@ def encode_commit(commit: Commit) -> bytes:
     )
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError(f"duplicate key in {[k for k, _ in pairs]}")
+    return found
+
+
 def _tagged(line: bytes) -> tuple[str, Any]:
-    [(tag, body)] = json.loads(line).items()
+    [(tag, body)] = json.loads(line, object_pairs_hook=_unique_keys).items()
     return tag, body
 
 

@@ -41,11 +41,13 @@ def test_load_snapshot_of_an_empty_log_raises_not_found() -> None:
         load_snapshot(MemoryStore(), "t")
 
 
-def test_load_snapshot_past_the_latest_version_raises_not_found() -> None:
+@pytest.mark.parametrize("version", [2, -1], ids=["past-the-latest", "negative"])
+def test_load_snapshot_of_a_version_outside_the_log_raises_not_found(version: int) -> None:
     store = MemoryStore()
     put_commit(store, "t", 0, genesis(1000))
+    put_commit(store, "t", 1, commit(1001))
     with pytest.raises(NotFound):
-        load_snapshot(store, "t", Version(1))
+        load_snapshot(store, "t", Version(version))
 
 
 def test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load() -> None:
@@ -56,6 +58,8 @@ def test_a_gap_in_the_log_is_corrupt_but_versions_below_it_still_load() -> None:
     with pytest.raises(CorruptTable):
         load_snapshot(store, "t")
     assert load_snapshot(store, "t", Version(1)).version == 1
+    with pytest.raises(CorruptTable):
+        load_snapshot(store, "t", Version(2))
 
 
 def test_a_log_that_starts_at_version_one_is_corrupt() -> None:

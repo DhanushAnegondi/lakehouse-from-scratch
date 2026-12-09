@@ -233,6 +233,31 @@ def test_local_put_if_absent_fsyncs_every_directory_it_creates_and_their_parents
     assert "t/_log" in synced_dirs
 
 
+def test_local_store_on_a_missing_root_fsyncs_the_parent_of_every_directory_it_creates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: dict[int, str] = {}
+    synced_dirs: list[str] = []
+    os_open, fsync = os.open, os.fsync
+
+    def recording_open(path: str | Path, flags: int, *args: int, **kwargs: int) -> int:
+        fd = os_open(path, flags, *args, **kwargs)
+        opened[fd] = os.path.relpath(path, tmp_path)
+        return fd
+
+    def recording_fsync(fd: int) -> None:
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            synced_dirs.append(opened[fd])
+        fsync(fd)
+
+    monkeypatch.setattr(os, "open", recording_open)
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    store = LocalStore(tmp_path / "base" / "newroot")
+    store.put_if_absent("t/_log/00000000000000000000.json", b"v0")
+    assert {"base/newroot/t/_log", "base/newroot/t", "base/newroot", "base", "."} <= set(synced_dirs)
+    assert store.get("t/_log/00000000000000000000.json") == b"v0"
+
+
 def test_local_list_skips_a_file_deleted_while_listing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

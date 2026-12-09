@@ -149,6 +149,10 @@ def test_equal_commits_encode_to_equal_bytes() -> None:
         INFO + SMALL_METADATA * 2,
         INFO + b'{"metadata":{"next_field_id":1,"schema":{"fields":[{"id":1,"name":"x","nullable":true,'
         b'"type":"string"}]},"table_id":"t"}}\n',
+        INFO + b'{"add":{"path":"data/a","size":1},"add":{"path":"data/b","size":1}}\n',
+        INFO + b'{"add":{"path":"data/a","path":"data/b","size":1}}\n',
+        b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":7},'
+        b'"commit_info":{"commit_id":"j","operation":"append","timestamp_ms":8}}\n',
     ],
     ids=[
         "empty",
@@ -162,6 +166,9 @@ def test_equal_commits_encode_to_equal_bytes() -> None:
         "two-protocols",
         "two-metadata",
         "id-not-below-next-field-id",
+        "duplicate-tag-in-one-line",
+        "duplicate-key-in-an-action",
+        "duplicate-commit-info-in-one-line",
     ],
 )
 def test_decode_raises_corrupt_table(data: bytes) -> None:

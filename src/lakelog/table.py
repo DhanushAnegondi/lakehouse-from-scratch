@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -9,6 +10,7 @@ from lakelog.actions import (
     Action,
     Add,
     Clock,
+    Commit,
     CommitInfo,
     Metadata,
     Protocol,
@@ -69,6 +71,12 @@ class Table:
         return load_snapshot(self.store, self.path, version)
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
-        commits = list(read_commits(self.store, self.path, list_versions(self.store, self.path)))
-        replay(commits)
-        return [(v, c.info) for v, c in reversed(commits)]
+        seen: list[tuple[Version, CommitInfo]] = []
+
+        def recorded() -> Iterator[tuple[Version, Commit]]:
+            for version, c in read_commits(self.store, self.path, list_versions(self.store, self.path)):
+                seen.append((version, c.info))
+                yield version, c
+
+        replay(recorded())
+        return seen[::-1]

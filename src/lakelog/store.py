@@ -85,9 +85,21 @@ class MemoryStore:
             self._objects.pop(checked(key), None)
 
 
+def _fsync_dir(path: Path) -> None:
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 class LocalStore:
     def __init__(self, root: Path) -> None:
         self.root = root
+        created = [p for p in (root, *root.parents) if not p.exists()]
+        root.mkdir(parents=True, exist_ok=True)
+        for path in reversed(created):
+            _fsync_dir(path.parent)
 
     def get(self, key: str) -> bytes:
         try:
@@ -134,11 +146,7 @@ class LocalStore:
             publish(temp, final)
             parent = final.parent
             for path in (parent, *parent.parents[: len(parent.relative_to(self.root).parts)]):
-                directory = os.open(path, os.O_RDONLY)
-                try:
-                    os.fsync(directory)
-                finally:
-                    os.close(directory)
+                _fsync_dir(path)
         finally:
             temp.unlink(missing_ok=True)
 
