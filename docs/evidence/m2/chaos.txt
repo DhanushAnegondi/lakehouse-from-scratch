@@ -1,0 +1,96 @@
+# M2 chaos suite (T22/T23 done-when), branch m2-concurrency, 2026-12-09
+Machine: this laptop, 8 cores. MinIO from `make up` (docker compose). Command (a wrapper that runs
+`pytest -m chaos -v tests/chaos` with a handler on logger `lakelog.commit` and prints one summary per test):
+
+$ uv run python chaos_run.py        # == uv run pytest -m chaos tests/chaos, plus the log-record aggregation
+"wall" is the test body: the race plus observe() and the oracle verify() (O1-O7). "attempts" counts claims per committed call.
+
+## Result: 5 passed, 1 failed (test-premise failure, see below); oracle verify() O1-O7 held in all 6 runs
+
+--- tests/chaos/test_concurrent_writers.py::test_sixteen_writers_x_500_commits_every_version_once_no_lost_add[local]
+wall 311.4 s; commit() calls 8000; outcomes {'committed': 8000}
+by op {('append', 'committed'): 8000}
+committed 8000 (25.7/s); attempts mean 3.97 / p99 13 / max 28
+winners read 99389; backoff 1518.7 s total
+conflicts by kind {}
+test passed: oracle verify() O1-O7 held
+PASSED
+--- tests/chaos/test_concurrent_writers.py::test_sixteen_writers_x_500_commits_every_version_once_no_lost_add[s3]
+wall 1132.2 s; commit() calls 8000; outcomes {'committed': 8000}
+by op {('append', 'committed'): 8000}
+committed 8000 (7.1/s); attempts mean 3.67 / p99 12 / max 20
+winners read 83938; backoff 1123.0 s total
+conflicts by kind {}
+test passed: oracle verify() O1-O7 held
+PASSED
+--- tests/chaos/test_concurrent_writers.py::test_conflict_mix_write_serializable_keeps_every_invariant[local]
+wall 7.0 s; commit() calls 400; outcomes {'committed': 400}
+by op {('append', 'committed'): 400}
+committed 400 (57.1/s); attempts mean 2.31 / p99 5 / max 6
+winners read 1013; backoff 4.3 s total
+conflicts by kind {}
+test passed: oracle verify() O1-O7 held
+PASSED
+--- tests/chaos/test_concurrent_writers.py::test_conflict_mix_write_serializable_keeps_every_invariant[s3]
+wall 39.4 s; commit() calls 417; outcomes {'committed': 410, 'conflict': 7}
+by op {('append', 'committed'): 400, ('delete', 'committed'): 10, ('delete', 'conflict'): 7}
+committed 410 (10.4/s); attempts mean 2.06 / p99 4 / max 5
+winners read 1630; backoff 2.8 s total
+conflicts by kind {'ConcurrentDeleteRead': 2, 'ConcurrentDeleteDelete': 5}
+test passed: oracle verify() O1-O7 held
+PASSED
+--- tests/chaos/test_concurrent_writers.py::test_conflict_mix_serializable_deletes_commit_in_the_quiet_phase[local]
+wall 12.1 s; commit() calls 405; outcomes {'committed': 403, 'conflict': 2}
+by op {('append', 'committed'): 400, ('delete', 'committed'): 3, ('delete', 'conflict'): 2}
+committed 403 (33.4/s); attempts mean 2.30 / p99 6 / max 7
+winners read 1014; backoff 5.2 s total
+conflicts by kind {'ConcurrentDeleteDelete': 2}
+test passed: oracle verify() O1-O7 held
+PASSED
+--- tests/chaos/test_concurrent_writers.py::test_conflict_mix_serializable_deletes_commit_in_the_quiet_phase[s3]
+wall 40.7 s; commit() calls 415; outcomes {'committed': 402, 'conflict': 13}
+by op {('append', 'committed'): 400, ('delete', 'committed'): 2, ('delete', 'conflict'): 13}
+committed 402 (9.9/s); attempts mean 2.06 / p99 4 / max 4
+winners read 1637; backoff 2.6 s total
+conflicts by kind {'ConcurrentAppend': 12, 'ConcurrentDeleteDelete': 1}
+test FAILED: AssertionError("assert []\n +  where [] = acked([Op(writer='dq0', kind='delete', outcome='nothing', version=None, rows=(), buckets=(2, 3), isolation='serializable'), Op(writer='dq0', kind='delete', outcome='nothing', version=None, rows=(), buckets=(0,), isolation='serializable'), Op(writer='dq0', kind='delete', outcome='nothing', version=None, rows=(), buckets=(2,), isolation='seriali
+FAILED
+
+=========== 1 failed, 5 passed, 21 deselected in 1543.21s (0:25:43) ============
+total wall 1543.79s
+
+## The one failure: test_conflict_mix_serializable_deletes_commit_in_the_quiet_phase[s3]
+`verify()` (O1-O7) passed; the failing line is `assert acked(quiet, "delete")`: every quiet-phase delete returned
+`nothing` (no rows matched). Reproduced 4 of 4 times with the test's own seeds (scratch script, same race() calls):
+
+run 0: busy 38s; last acked append v400; acked busy deletes (version, buckets) [(401, (1,)), (402, (2, 3)), (403, (0,))]; rows left after busy phase 0; quiet acked deletes 0
+run 1: busy 39s; last acked append v400; acked busy deletes (version, buckets) [(402, (0, 1)), (403, (0, 3)), (401, (1, 2))]; rows left after busy phase 0; quiet acked deletes 0
+run 2: busy 32s; last acked append v400; acked busy deletes (version, buckets) [(401, (1,)), (402, (2, 3)), (403, (0,))]; rows left after busy phase 0; quiet acked deletes 0
+run 3: busy 40s; last acked append v400; acked busy deletes (version, buckets) [(401, (1, 2)), (402, (0, 1)), (403, (2, 3))]; rows left after busy phase 0; quiet acked deletes 0
+
+Diagnosis: the busy-phase serializable deleters outlive the appenders. While appends run they lose with
+ConcurrentAppend (as designed); once the appenders stop at v400 their remaining ops commit at v401-v403 and, between
+them, cover all 4 buckets, so the table is empty before the quiet phase starts and no quiet delete can ack. The
+library behaves as section 2/6 specify; the test's premise ("rows remain for the quiet phase") does not hold on MinIO.
+Reported as a test/design contradiction; the test was not edited. On LocalStore it passed (3 deletes committed).
+
+## Throughput versus the design spike (section 6)
+| Run | Spike (probe loop) | This build |
+|---|---|---|
+| LocalStore 16 x 500 | 121.8 s, 66 commits/s, attempts 2.84 / p99 12 / max 21 | 311.4 s incl. verify, 25.7 commits/s, attempts 3.97 / p99 13 / max 28 |
+| MinIO 16 x 500 | 533.7 s, 15 commits/s, attempts 2.84 / p99 12 / max 26 | 1132.2 s incl. verify, 7.1 commits/s, attempts 3.67 / p99 12 / max 20 |
+Both runs are under max_attempts = 100 and under the test timeouts (1200 s / 3600 s). The spike wrote 1 KB raw bytes;
+this build writes Parquet and replays each catch-up into a full Snapshot (file-map copy) under 16 threads.
+A/B on LocalStore 16 x 150 (race only): baseline 56.2 and 50.9 commits/s, attempts 3.39 / 3.54; re-reading the snapshot
+after the data PUT so the first claim follows a 404: 42.5 and 43.7 commits/s, attempts 3.16 / 3.08. Fewer lost claims,
+lower throughput, so that change was not kept. The remaining gap is unprofiled (no thread-aware profiler installed).
+
+## Model checker
+The exhaustive decision model (section 6: 2 appends x 2 delete_where, 9 x 9 filter pairs, 204,120 histories per
+level, "exhaustive in make chaos") has no test in tests/; nothing ran for it. The rival-injecting store property test
+(200 Hypothesis examples, O1-O7) runs in make check and passed. Oracle per run: see "test passed" lines above.
+
+## Coverage gap seen in the summaries
+conflict_mix_write_serializable[local] made 400 commit() calls, all appends: both deleters spent all 25 ops on the
+still-empty table (delete_where returns None before any append lands). So on LocalStore the WS mix exercises no
+delete; only the MinIO run does (10 deletes committed, 7 conflicts). Reported, not edited.

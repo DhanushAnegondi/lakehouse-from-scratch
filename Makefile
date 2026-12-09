@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint type test check up down it
+.PHONY: setup fmt lint type test check up down it chaos
 
 setup:
 	uv sync --locked
@@ -27,4 +27,7 @@ down:
 	docker compose down -v
 
 it:
-	uv run pytest -m integration
+	uv run pytest -m "integration and not chaos"
+
+chaos:
+	uv run pytest -m chaos

@@ -1,0 +1,79 @@
+# M2 GREEN: make check (lint, type, test) on branch m2-concurrency, 2026-12-09
+$ make check
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+54 files already formatted
+uv run mypy
+Success: no issues found in 40 source files
+uv run pytest
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 515 items / 37 deselected / 478 selected
+
+tests/chaos/test_concurrent_writers.py ....                              [  0%]
+tests/chaos/test_oracle.py ................                              [  4%]
+tests/contract/test_store_contract.py .................................. [ 11%]
+.............................                                            [ 17%]
+tests/property/test_incremental_replay.py .                              [ 17%]
+tests/property/test_replay_model.py .                                    [ 17%]
+tests/property/test_rival_injection.py .                                 [ 17%]
+tests/property/test_table_model.py .                                     [ 18%]
+tests/test_catch_up.py ..........                                        [ 20%]
+tests/test_commit.py ............                                        [ 22%]
+tests/test_commit_loop.py ..................................             [ 29%]
+tests/test_delete_where.py ...............                               [ 33%]
+tests/test_idempotent_append.py ...........                              [ 35%]
+tests/test_log.py ..........                                             [ 37%]
+tests/test_smoke.py .                                                    [ 37%]
+tests/test_table.py ..............................                       [ 43%]
+tests/unit/test_actions.py ............................................. [ 53%]
+......................................                                   [ 61%]
+tests/unit/test_actions_defaults.py .......                              [ 62%]
+tests/unit/test_conflict.py ............................................ [ 71%]
+........................................................................ [ 87%]
+.....................                                                    [ 91%]
+tests/unit/test_replay.py ........................                       [ 96%]
+tests/unit/test_s3_store.py ............                                 [ 98%]
+tests/unit/test_schema.py .....                                          [100%]
+
+===================== 478 passed, 37 deselected in 38.60s ======================
+
+# make up && make it && make down
+$ make up && make it && make down
+docker compose up -d --wait
+ Container lakehouse-from-scratch-minio-1 Running 
+ Container lakehouse-from-scratch-minio-1 Waiting 
+ Container lakehouse-from-scratch-minio-1 Healthy 
+uv run pytest -m "integration and not chaos"
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 515 items / 484 deselected / 31 selected
+
+tests/chaos/test_concurrent_writers.py .                                 [  3%]
+tests/contract/test_store_contract.py ............................       [ 93%]
+tests/integration/test_minio_conditional_put.py ..                       [100%]
+
+===================== 31 passed, 484 deselected in 31.37s ======================
+wall 32.07s
+docker compose down -v
+ Container lakehouse-from-scratch-minio-1 Stopping 
+ Container lakehouse-from-scratch-minio-1 Stopped 
+ Container lakehouse-from-scratch-minio-1 Removing 
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 

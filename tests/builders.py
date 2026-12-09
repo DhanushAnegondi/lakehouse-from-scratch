@@ -1,5 +1,6 @@
 from lakelog.actions import (
     Action,
+    Add,
     Commit,
     CommitInfo,
     Field,
@@ -73,3 +74,17 @@ class Clock:
 
     def __call__(self) -> int:
         return self.now
+
+
+A, B, C, D, E, Z = "data/a", "data/b", "data/c", "data/d", "data/e", "data/z"
+EVOLVED = Metadata(table_id="t", schema=(*SMALL_SCHEMA, f(2, "b", "string")), next_field_id=3)
+
+
+def at_v1_with_a_and_b(store: ObjectStore, root: str = "t") -> None:
+    put_commit(store, root, 0, genesis(1000))
+    put_commit(store, root, 1, commit(1001, Add(A, 1), Add(B, 1)))
+
+
+class Sleeps(list[float]):
+    def __call__(self, seconds: float) -> None:
+        self.append(seconds)

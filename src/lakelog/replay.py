@@ -17,9 +17,11 @@ class Snapshot:
     tombstones: Mapping[str, int]
 
 
-def in_order(commits: Iterable[tuple[Version, Commit]]) -> Iterator[tuple[Version, Commit]]:
-    ts = 0
-    for expected, (version, commit) in enumerate(commits):
+def in_order(
+    commits: Iterable[tuple[Version, Commit]], base: Snapshot | None = None
+) -> Iterator[tuple[Version, Commit]]:
+    ts = 0 if base is None else base.timestamp_ms
+    for expected, (version, commit) in enumerate(commits, start=0 if base is None else base.version + 1):
         if version != expected:
             raise CorruptTable(f"expected version {expected}, found {version}")
         if version > 0 and commit.info.timestamp_ms <= ts:
@@ -28,14 +30,14 @@ def in_order(commits: Iterable[tuple[Version, Commit]]) -> Iterator[tuple[Versio
         yield version, commit
 
 
-def replay(commits: Iterable[tuple[Version, Commit]]) -> Snapshot:
-    files: dict[str, Add] = {}
-    txns: dict[str, Txn] = {}
-    tombstones: dict[str, int] = {}
-    metadata: Metadata | None = None
-    protocol: Protocol | None = None
-    version, ts = Version(-1), 0
-    for version, commit in in_order(commits):
+def replay(commits: Iterable[tuple[Version, Commit]], base: Snapshot | None = None) -> Snapshot:
+    files: dict[str, Add] = {} if base is None else dict(base.files)
+    txns: dict[str, Txn] = {} if base is None else dict(base.txns)
+    tombstones: dict[str, int] = {} if base is None else dict(base.tombstones)
+    metadata: Metadata | None = None if base is None else base.metadata
+    protocol: Protocol | None = None if base is None else base.protocol
+    version, ts = (Version(-1), 0) if base is None else (base.version, base.timestamp_ms)
+    for version, commit in in_order(commits, base):
         ts = commit.info.timestamp_ms
         protocol = next((a for a in commit.actions if isinstance(a, Protocol)), protocol)
         if protocol is not None and protocol.min_reader_version > 1:
