@@ -6,10 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from lakelog.actions import wall_ms
+from lakelog.actions import Protocol, Version, wall_ms
+from lakelog.errors import NotFound, UnsupportedProtocol
 from lakelog.store import TMP, LocalStore, MemoryStore
 from lakelog.table import Table
-from tests.builders import Clock, ordered
+from tests.builders import Clock, ordered, put_commit
+from tests.builders import commit as build_commit
 from tests.checkpoints import SCHEMA, Requests, batch
 from tests.pipeline import HOUR, data_keys
 
@@ -64,6 +66,24 @@ def test_vacuum_ages_tombstones_by_removal_and_orphans_by_mtime() -> None:
     assert reasons(table.vacuum(retention_ms=DAY)) == {(ORPHAN, "orphan")}
     assert data_keys(store, "t") == {f3}
     assert table.vacuum(retention_ms=DAY) == []
+    assert sorted(table.scan().column("id").to_pylist()) == [1, 2]
+
+
+def test_vacuum_refuses_a_table_with_a_newer_writer_version_and_deletes_nothing() -> None:
+    store, table, clock, (f1, f2, f3) = aged()
+    put_commit(store, "t", 4, build_commit(3001, Protocol(1, 3)))
+    clock.now = 3500 + DAY + 1
+    with pytest.raises(UnsupportedProtocol):
+        table.vacuum(retention_ms=DAY)
+    assert data_keys(store, "t") == {f1, f2, f3, ORPHAN}
+
+
+def test_reading_a_version_whose_files_vacuum_removed_names_the_version_and_the_retention() -> None:
+    _, table, clock, _ = aged()
+    clock.now = 3000 + DAY + 1
+    table.vacuum(retention_ms=DAY)
+    with pytest.raises(NotFound, match=r"version 2 .*retention"):
+        table.scan(Version(2))
     assert sorted(table.scan().column("id").to_pylist()) == [1, 2]
 
 

@@ -9,7 +9,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from lakelog.actions import Add, Commit, Protocol, Remove, Version, encode_commit
-from lakelog.commit import Transaction, commit
+from lakelog.commit import commit
+from lakelog.conflict import Transaction
 from lakelog.errors import CorruptTable, NotFound, SchemaMismatch, UnsupportedProtocol, VersionExists
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table

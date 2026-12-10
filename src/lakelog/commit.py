@@ -19,8 +19,7 @@ from lakelog.actions import (
     Version,
     check_evolution,
 )
-from lakelog.conflict import Transaction as Transaction
-from lakelog.conflict import check
+from lakelog.conflict import Transaction, check
 from lakelog.errors import Conflict, CorruptTable, NotFound, UnsupportedProtocol, VersionExists
 from lakelog.log import catch_up, commit_key, read_commit, write_commit
 from lakelog.replay import Snapshot
@@ -145,14 +144,11 @@ def _commit(
                 return version
             if read is None:
                 raise
-            if record["attempts"] >= retry.max_attempts:
-                record["outcome"] = "exhausted"
-                raise VersionExists(
-                    f"{commit_key(root, version)}: lost all {retry.max_attempts} attempts"
-                ) from None
-        pause = retry.backoff_s(record["attempts"])
-        record["backoff_ms"] += pause * 1000
-        retry.sleep(pause)
+        last = record["attempts"] >= retry.max_attempts
+        if not last:
+            pause = retry.backoff_s(record["attempts"])
+            record["backoff_ms"] += pause * 1000
+            retry.sleep(pause)
         new, winners = catch_up(store, root, read, lost)
         record["winners_read"] += len(winners)
         if _skips(new, txn, record):
@@ -161,4 +157,7 @@ def _commit(
         if conflict is not None:
             raise conflict
         check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))
+        if last:
+            record["outcome"] = "exhausted"
+            raise VersionExists(f"{commit_key(root, version)}: lost all {retry.max_attempts} attempts")
         read = new

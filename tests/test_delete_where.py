@@ -2,7 +2,8 @@ import pyarrow as pa
 import pytest
 
 from lakelog.actions import Add, Metadata, Remove, Version
-from lakelog.commit import RetryPolicy, Transaction, commit
+from lakelog.commit import RetryPolicy, commit
+from lakelog.conflict import Transaction
 from lakelog.errors import Conflict
 from lakelog.log import load_snapshot, read_commit
 from lakelog.stats import Filter

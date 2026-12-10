@@ -1,0 +1,140 @@
+rev 4e8a5d8 + new tests only (src/jobs unchanged) 2026-12-10T18:49:20+00:00
+FFFFFFFFFFFFF.............FF                                             [100%]
+=================================== FAILURES ===================================
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py:150: lakelog.errors.VersionExists: t/_log/00000000000000000002.json: lost all 1 attempts
+E   Failed: DID NOT RAISE UnsupportedProtocol
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_vacuum.py:76: Failed: DID NOT RAISE UnsupportedProtocol
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'version 2 .*retention'
+      Actual message: 't/data/758d49cb329b42dd8da67d7f5b48711e.parquet'
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_vacuum.py:85: AssertionError: Regex pattern did not match.
+E   AssertionError: assert 1 == 2
+     +  where 1 = run(PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st0/wikimedia'), PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st0/next.jsonl'))
+     +    where PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st0/next.jsonl') = write_lines((PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st0') / 'next.jsonl'), [{'meta': {'id': '7924c6e5-bb57-4bda-99ab-6175bdf5aaa7', 'dt': '2026-12-09T19:08:51.182Z', 'offset': 2230017634, 'part...-09T19:08:51.259Z', 'offset': 2230017639, 'partition': 0}, 'id': 2661375810, 'type': 'edit', 'namespace': 0, ...}, ...])
+----------------------------- Captured stderr call -----------------------------
+{"ts": 1796928561.412, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "create", "outcome": "committed", "version": 0, "read_version": null, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 5.93}
+{"ts": 1796928561.424, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 1, "read_version": 0, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 1.786}
+{"ts": 1796928561.424, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 1, "version": 1, "n": 10, "dup": 0, "drop": 0, "rows": 10, "probe_files": 0, "lag_ms": 85230257, "outcome": "committed"}
+{"ts": 1796928561.431, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "rename_column", "outcome": "committed", "version": 2, "read_version": 1, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 5.46}
+{"ts": 1796928561.435, "level": "ERROR", "logger": "lakelog.ingest", "msg": "ingest failed: ValueError(\"filter path 'meta.dt' names no field\")", "outcome": "failed", "error": "ValueError(\"filter path 'meta.dt' names no field\")", "exc": "Traceback (most recent call last):\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 390, in main\n    ingest(\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 347, in ingest\n    if _commit(table, app_id, version + 1, batch, last) is None:\n       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 299, in _commit\n    terms = resolve(probe, snap.metadata.schema)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 55, in resolve\n    id, kind = _leaf(path, schema)\n               ^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 32, in _leaf\n    raise ValueError(f\"filter path {path!r} names no field\")\nValueError: filter path 'meta.dt' names no field"}
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.ingest:ingest_wikimedia.py:320 batch committed
+INFO     lakelog.commit:commit.py:98 commit committed
+ERROR    lakelog.ingest:ingest_wikimedia.py:403 ingest failed: ValueError("filter path 'meta.dt' names no field")
+Traceback (most recent call last):
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 390, in main
+    ingest(
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 347, in ingest
+    if _commit(table, app_id, version + 1, batch, last) is None:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 299, in _commit
+    terms = resolve(probe, snap.metadata.schema)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 55, in resolve
+    id, kind = _leaf(path, schema)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 32, in _leaf
+    raise ValueError(f"filter path {path!r} names no field")
+ValueError: filter path 'meta.dt' names no field
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_ingest.py:709: AssertionError: assert 1 == 2
+E   AssertionError: assert 1 == 2
+     +  where 1 = run(PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st1/wikimedia'), PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st1/next.jsonl'))
+     +    where PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st1/next.jsonl') = write_lines((PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st1') / 'next.jsonl'), [{'meta': {'id': '7924c6e5-bb57-4bda-99ab-6175bdf5aaa7', 'dt': '2026-12-09T19:08:51.182Z', 'offset': 2230017634, 'part...-09T19:08:51.259Z', 'offset': 2230017639, 'partition': 0}, 'id': 2661375810, 'type': 'edit', 'namespace': 0, ...}, ...])
+----------------------------- Captured stderr call -----------------------------
+{"ts": 1796928561.441, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "create", "outcome": "committed", "version": 0, "read_version": null, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.283}
+{"ts": 1796928561.452, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 1, "read_version": 0, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.281}
+{"ts": 1796928561.452, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 1, "version": 1, "n": 10, "dup": 0, "drop": 0, "rows": 10, "probe_files": 0, "lag_ms": 85230286, "outcome": "committed"}
+{"ts": 1796928561.455, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "rename_column", "outcome": "committed", "version": 2, "read_version": 1, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 1.609}
+{"ts": 1796928561.459, "level": "ERROR", "logger": "lakelog.ingest", "msg": "ingest failed: ValueError(\"filter path 'meta.dt' names no field\")", "outcome": "failed", "error": "ValueError(\"filter path 'meta.dt' names no field\")", "exc": "Traceback (most recent call last):\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 390, in main\n    ingest(\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 347, in ingest\n    if _commit(table, app_id, version + 1, batch, last) is None:\n       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 299, in _commit\n    terms = resolve(probe, snap.metadata.schema)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 55, in resolve\n    id, kind = _leaf(path, schema)\n               ^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 32, in _leaf\n    raise ValueError(f\"filter path {path!r} names no field\")\nValueError: filter path 'meta.dt' names no field"}
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.ingest:ingest_wikimedia.py:320 batch committed
+INFO     lakelog.commit:commit.py:98 commit committed
+ERROR    lakelog.ingest:ingest_wikimedia.py:403 ingest failed: ValueError("filter path 'meta.dt' names no field")
+Traceback (most recent call last):
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 390, in main
+    ingest(
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 347, in ingest
+    if _commit(table, app_id, version + 1, batch, last) is None:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 299, in _commit
+    terms = resolve(probe, snap.metadata.schema)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 55, in resolve
+    id, kind = _leaf(path, schema)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 32, in _leaf
+    raise ValueError(f"filter path {path!r} names no field")
+ValueError: filter path 'meta.dt' names no field
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_ingest.py:709: AssertionError: assert 1 == 2
+E   AssertionError: assert 1 == 2
+     +  where 1 = run(PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st2/wikimedia'), PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st2/next.jsonl'))
+     +    where PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st2/next.jsonl') = write_lines((PosixPath('/tmp/pytest-of-user/pytest-1384/test_a_renamed_probe_column_st2') / 'next.jsonl'), [{'meta': {'id': '7924c6e5-bb57-4bda-99ab-6175bdf5aaa7', 'dt': '2026-12-09T19:08:51.182Z', 'offset': 2230017634, 'part...-09T19:08:51.259Z', 'offset': 2230017639, 'partition': 0}, 'id': 2661375810, 'type': 'edit', 'namespace': 0, ...}, ...])
+----------------------------- Captured stderr call -----------------------------
+{"ts": 1796928561.465, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "create", "outcome": "committed", "version": 0, "read_version": null, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.379}
+{"ts": 1796928561.473, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 1, "read_version": 0, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.42}
+{"ts": 1796928561.474, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 1, "version": 1, "n": 10, "dup": 0, "drop": 0, "rows": 10, "probe_files": 0, "lag_ms": 85230307, "outcome": "committed"}
+{"ts": 1796928561.479, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "rename_column", "outcome": "committed", "version": 2, "read_version": 1, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 4.462}
+{"ts": 1796928561.484, "level": "ERROR", "logger": "lakelog.ingest", "msg": "ingest failed: ValueError(\"filter path 'meta.id' names no field\")", "outcome": "failed", "error": "ValueError(\"filter path 'meta.id' names no field\")", "exc": "Traceback (most recent call last):\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 390, in main\n    ingest(\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 347, in ingest\n    if _commit(table, app_id, version + 1, batch, last) is None:\n       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py\", line 299, in _commit\n    terms = resolve(probe, snap.metadata.schema)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 55, in resolve\n    id, kind = _leaf(path, schema)\n               ^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py\", line 32, in _leaf\n    raise ValueError(f\"filter path {path!r} names no field\")\nValueError: filter path 'meta.id' names no field"}
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.commit:commit.py:98 commit committed
+INFO     lakelog.ingest:ingest_wikimedia.py:320 batch committed
+INFO     lakelog.commit:commit.py:98 commit committed
+ERROR    lakelog.ingest:ingest_wikimedia.py:403 ingest failed: ValueError("filter path 'meta.id' names no field")
+Traceback (most recent call last):
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 390, in main
+    ingest(
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 347, in ingest
+    if _commit(table, app_id, version + 1, batch, last) is None:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py", line 299, in _commit
+    terms = resolve(probe, snap.metadata.schema)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 55, in resolve
+    id, kind = _leaf(path, schema)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/stats.py", line 32, in _leaf
+    raise ValueError(f"filter path {path!r} names no field")
+ValueError: filter path 'meta.id' names no field
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_ingest.py:709: AssertionError: assert 1 == 2
+E   Failed: DID NOT RAISE SourceGap
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_ingest.py:390: Failed: DID NOT RAISE SourceGap
+E   Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions_arrow_safe.py:34: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions_arrow_safe.py:34: Failed: DID NOT RAISE ValueError
+=========================== short test summary info ============================
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[delete-delete]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[delete-read]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[metadata]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[protocol]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[txn-same-app-older-version]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion[serializable-delete-vs-append]
+FAILED tests/test_commit_loop.py::test_a_winner_holding_our_txn_on_the_last_attempt_skips_instead_of_exhausting
+FAILED tests/test_vacuum.py::test_vacuum_refuses_a_table_with_a_newer_writer_version_and_deletes_nothing
+FAILED tests/test_vacuum.py::test_reading_a_version_whose_files_vacuum_removed_names_the_version_and_the_retention
+FAILED tests/test_ingest.py::test_a_renamed_probe_column_stops_ingest_with_exit_two[meta-m]
+FAILED tests/test_ingest.py::test_a_renamed_probe_column_stops_ingest_with_exit_two[meta.dt-event_dt]
+FAILED tests/test_ingest.py::test_a_renamed_probe_column_stops_ingest_with_exit_two[meta.id-eid]
+FAILED tests/test_ingest.py::test_a_quiet_dcs_rewound_event_does_not_clear_the_gap_check_of_the_active_dc
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[field-name-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[metadata-table-id-surrogate]
+15 failed, 13 passed in 0.68s
+exit 1

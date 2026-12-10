@@ -60,13 +60,6 @@ def read_commits(store: ObjectStore, root: str, top: Version) -> Iterator[tuple[
             raise CorruptTable(f"version {version} is missing from {root}/_log/ below {top}") from None
 
 
-def latest_listed(store: ObjectStore, root: str) -> Version:
-    found = list_versions(store, root)
-    if not found:
-        raise NotFound(f"no commits under {root}/_log/")
-    return max(found)
-
-
 def write_checkpoint(store: ObjectStore, root: str, snap: Snapshot, commit_id: str) -> None:
     started = time.monotonic()
     data = encode_checkpoint(snap, commit_id)

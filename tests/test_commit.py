@@ -1,7 +1,8 @@
 import pytest
 
 from lakelog.actions import Action, Add, Metadata, Protocol, Remove, decode_commit
-from lakelog.commit import Transaction, commit
+from lakelog.commit import commit
+from lakelog.conflict import Transaction
 from lakelog.errors import UnsupportedProtocol
 from lakelog.log import load_snapshot
 from lakelog.store import MemoryStore

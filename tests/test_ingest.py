@@ -376,6 +376,33 @@ def test_a_quiet_dc_is_no_gap_while_the_other_streams() -> None:
     )
 
 
+def topic_frame(sse: str, n: int, ts: int, dc: int) -> bytes:
+    found = event(n, ts)
+    found["meta"]["topic"] = TOPICS[dc]
+    return f"id: {sse}\ndata: {json.dumps(found)}\n\n".encode()
+
+
+def test_a_quiet_dcs_rewound_event_does_not_clear_the_gap_check_of_the_active_dc() -> None:
+    active = T0 + 2 * HOUR
+    replayed = topic_frame(dc_id(T0, active), 0, T0, dc=0)
+    gapped = topic_frame(dc_id(T0, T0 + 4 * HOUR), 1, T0 + 4 * HOUR, dc=1)
+    source = SseSource(CONTACT, lookback_ms=5000, opener=Opener(Stream(replayed + gapped)), sleep=Sleeps())
+    with pytest.raises(SourceGap):
+        list(itertools.islice(source.events(dc_id(T0, active)), 2))
+
+
+def test_a_quiet_dc_waking_after_the_stream_moved_on_is_no_gap() -> None:
+    head = T0 + 2 * HOUR
+    frames = [
+        topic_frame(dc_id(T0, head + 1000), 0, head + 1000, dc=1),
+        topic_frame(dc_id(T0, head + 2 * HOUR), 1, head + 2 * HOUR, dc=1),
+        topic_frame(dc_id(head + 2 * HOUR + 1000, head + 2 * HOUR), 2, head + 2 * HOUR + 1000, dc=0),
+    ]
+    source = SseSource(CONTACT, lookback_ms=5000, opener=Opener(Stream(b"".join(frames))), sleep=Sleeps())
+    got = list(itertools.islice(source.events(dc_id(T0, head)), 3))
+    assert [e["meta"]["id"] for _, e in got] == ["event-0", "event-1", "event-2"]
+
+
 def test_advance_cursor_keeps_the_later_timestamp_per_partition() -> None:
     eqiad_unseen = sse_id(T0)  # eqiad holds offset -1, codfw timestamp T0
     assert advance_cursor(None, eqiad_unseen) == eqiad_unseen
@@ -668,6 +695,18 @@ def test_a_schema_change_stops_ingest_with_exit_two(tmp_path: Path) -> None:
     uri = tmp_path / "wikimedia"
     assert run(uri, write_lines(tmp_path / "first.jsonl", LINES[:10])) == 0
     local_table(uri).add_column("extra", pa.string())
+    before = local_table(uri).snapshot().version
+    assert run(uri, write_lines(tmp_path / "next.jsonl", LINES[10:20])) == 2
+    assert local_table(uri).snapshot().version == before
+
+
+@pytest.mark.parametrize(("column", "new_name"), [("meta", "m"), ("meta.dt", "event_dt"), ("meta.id", "eid")])
+def test_a_renamed_probe_column_stops_ingest_with_exit_two(
+    tmp_path: Path, column: str, new_name: str
+) -> None:
+    uri = tmp_path / "wikimedia"
+    assert run(uri, write_lines(tmp_path / "first.jsonl", LINES[:10])) == 0
+    local_table(uri).rename_column(column, new_name)
     before = local_table(uri).snapshot().version
     assert run(uri, write_lines(tmp_path / "next.jsonl", LINES[10:20])) == 2
     assert local_table(uri).snapshot().version == before

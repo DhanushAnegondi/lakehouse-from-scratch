@@ -6,7 +6,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from lakelog.actions import Add, Field, Metadata, Protocol, Version, check_evolution, schema_to_arrow
-from lakelog.commit import Transaction, commit
+from lakelog.commit import commit
+from lakelog.conflict import Transaction
 from lakelog.errors import Conflict, CorruptTable, SchemaMismatch
 from lakelog.log import read_commit
 from lakelog.store import MemoryStore

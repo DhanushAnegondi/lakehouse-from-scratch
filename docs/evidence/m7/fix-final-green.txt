@@ -1,0 +1,11 @@
+rev 4e8a5d8 + fix-final diff (uncommitted) 2026-12-10T18:50:06+00:00
+............................                                             [100%]
+28 passed in 0.60s
+exit 0
+
+## mutation: drop 'mark = max(mark, seen)' in SseSource.events (the running mark)
+0
+=========================== short test summary info ============================
+FAILED tests/test_ingest.py::test_a_quiet_dc_waking_after_the_stream_moved_on_is_no_gap
+1 failed in 0.26s
+exit 0

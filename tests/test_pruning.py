@@ -7,7 +7,8 @@ import pyarrow as pa
 import pytest
 
 from lakelog.actions import Add, Remove, Version
-from lakelog.commit import Transaction, commit
+from lakelog.commit import commit
+from lakelog.conflict import Transaction
 from lakelog.errors import Conflict
 from lakelog.log import read_checkpoint, read_commit
 from lakelog.stats import Filter

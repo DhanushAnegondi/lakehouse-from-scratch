@@ -30,6 +30,7 @@ class Field:
     nullable: bool
 
     def __post_init__(self) -> None:
+        _arrow_safe(self.name)
         if self.id < 1:
             raise ValueError(f"field {self.name!r}: id {self.id} must be at least 1")
         if self.type == () or (not isinstance(self.type, tuple) and self.type not in PRIMITIVES):
@@ -83,6 +84,7 @@ class Metadata:
     next_field_id: int
 
     def __post_init__(self) -> None:
+        _arrow_safe(self.table_id)
         ids = [f.id for f in walk(self.schema)]
         structs = [self.schema, *(f.type for f in walk(self.schema) if isinstance(f.type, tuple))]
         if _has_duplicates(ids) or any(_has_duplicates([f.name for f in s]) for s in structs):
