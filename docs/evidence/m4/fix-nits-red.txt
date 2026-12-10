@@ -1,0 +1,3 @@
+FAILED tests/test_schema_evolution.py::test_rename_column_rejects_an_unsafe_rename_with_value_error_and_commits_nothing[to-its-own-name]
+FAILED tests/test_schema_evolution.py::test_rename_column_rejects_an_unsafe_rename_with_value_error_and_commits_nothing[nested-to-its-own-name]
+2 failed, 85 deselected in 0.32s

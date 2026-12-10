@@ -263,6 +263,8 @@ RENAME_REJECTS: dict[str, tuple[str, str]] = {
     "to-empty": ("wiki", ""),
     "to-dotted": ("wiki", "a.b"),
     "nested-to-dotted": ("length.new", "a.b"),
+    "to-its-own-name": ("wiki", "wiki"),
+    "nested-to-its-own-name": ("length.new", "new"),
 }
 
 

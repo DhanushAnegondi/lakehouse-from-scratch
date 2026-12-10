@@ -118,6 +118,8 @@ class Table:
         _check_names([pa.field(new_name, pa.null())])
         meta = read.metadata
         new = Metadata(meta.table_id, _renamed(meta.schema, column.split("."), new_name), meta.next_field_id)
+        if new == meta:
+            raise ValueError(f"{column!r} is already named {new_name!r}")
         bump = read.protocol.min_writer_version < 2
         return self._evolve(read, (Protocol(1, 2), new) if bump else (new,), "rename_column")
 
