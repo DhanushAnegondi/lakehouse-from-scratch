@@ -89,3 +89,4 @@
 - make it on 8e7bf67: 36 passed. Stopped the chained chaos+bench run 5 min in, so the bench would not run on pre-review code.
 - Neon M6 review: APPROVE WITH CHANGES, 0 blocking, 7 should-fix, 6 nits (mode 7a passed with its fault disabled; bench part > whole; synthetic log too small). Sonnet fixed all 13; M8 re-run now kills every in-process Fault test. Committed 05114d6.
 - Running make chaos, then the full make bench, on 05114d6.
+- Final bench a01b460 (tree clean). SLO table docs/evidence/m6/slo.md. Committed 832d129. Merging M6.
