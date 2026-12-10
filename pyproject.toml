@@ -39,7 +39,7 @@ extend-immutable-calls = ["lakelog.commit.RetryPolicy"]
 
 [tool.mypy]
 strict = true
-files = ["src", "jobs", "tests", "bench"]
+files = ["src", "jobs", "tests", "bench", "demo"]
 
 [[tool.mypy.overrides]]
 module = ["pyarrow.*", "duckdb.*"]
