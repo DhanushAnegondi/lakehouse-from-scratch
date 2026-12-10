@@ -1,6 +1,6 @@
 import re
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 
 from lakelog.actions import Commit, Version, decode_commit, encode_commit
 from lakelog.errors import CorruptTable, NotFound
@@ -32,23 +32,46 @@ def read_commit(store: ObjectStore, root: str, version: Version) -> Commit:
     return decode_commit(store.get(commit_key(root, version)))
 
 
-def read_commits(
-    store: ObjectStore, root: str, versions: Iterable[Version]
-) -> Iterator[tuple[Version, Commit]]:
-    return ((v, read_commit(store, root, v)) for v in versions)
+def read_commits(store: ObjectStore, root: str, top: Version) -> Iterator[tuple[Version, Commit]]:
+    for version in map(Version, range(top + 1)):
+        try:
+            yield version, read_commit(store, root, version)
+        except NotFound:
+            raise CorruptTable(f"version {version} is missing from {root}/_log/ below {top}") from None
 
 
-def load_snapshot(store: ObjectStore, root: str, version: Version | None = None) -> Snapshot:
+def latest_listed(store: ObjectStore, root: str) -> Version:
     found = list_versions(store, root)
     if not found:
         raise NotFound(f"no commits under {root}/_log/")
-    target = found[-1] if version is None else version
-    if not 0 <= target <= found[-1]:
-        raise NotFound(f"version {target} is outside 0..{found[-1]}")
-    if target not in found:
-        raise CorruptTable(f"version {target} is missing from {root}/_log/")
-    return replay(read_commits(store, root, (v for v in found if v <= target)))
+    return max(found)
+
+
+def load_snapshot(store: ObjectStore, root: str, version: Version | None = None) -> Snapshot:
+    top = latest_listed(store, root)
+    target = top if version is None else version
+    if not 0 <= target <= top:
+        raise NotFound(f"version {target} is outside 0..{top}")
+    return replay(read_commits(store, root, target))
+
+
+def catch_up(
+    store: ObjectStore, root: str, base: Snapshot, first: Commit | None = None, *, limit: int = 1000
+) -> tuple[Snapshot, list[tuple[Version, Commit]]]:
+    winners = [] if first is None else [(Version(base.version + 1), first)]
+    while len(winners) < limit:
+        version = Version(base.version + 1 + len(winners))
+        try:
+            winners.append((version, read_commit(store, root, version)))
+        except NotFound:
+            break
+    return replay(winners, base), winners
 
 
 def write_commit(store: ObjectStore, root: str, version: Version, commit: Commit) -> None:
-    store.put_if_absent(commit_key(root, version), encode_commit(commit))
+    data = encode_commit(commit)
+    try:
+        decode_commit(data)
+    except CorruptTable as e:
+        raise ValueError(f"v{version}: refusing a commit no reader can decode: {e}") from e
+    store.put_if_absent(commit_key(root, version), data)

@@ -1,0 +1,20 @@
+## make it
+tests/integration/test_minio_conditional_put.py ..                       [100%]
+
+===================== 31 passed, 498 deselected in 49.78s ======================
+## make chaos
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 529 items / 523 deselected / 6 selected
+
+tests/chaos/test_concurrent_writers.py ......                            [100%]
+
+================ 6 passed, 523 deselected in 1147.52s (0:19:07) ================
+
+real	19m8.303s
+user	14m51.334s
+sys	2m53.178s

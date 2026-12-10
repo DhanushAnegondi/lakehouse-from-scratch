@@ -1,0 +1,60 @@
+# M2 mutation checks, 2026-12-09 (one per new suite; each mutation applied, the suite run, the source restored)
+Script: a scratch mutate.py that edits one line, runs `uv run pytest -q -x <suite>`, restores the file.
+After all runs `make check` is green again (see green.txt and the commit hook).
+
+## test_commit_loop: retry stale removes blindly (drop re-validation)
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+   first failure: FAILED tests/test_commit_loop.py::test_a_stale_remove_is_never_written_even_when_the_checker_misses_it
+   summary: 1 failed, 11 passed in 0.23s
+## test_incremental_replay: replay on a base forgets the base tombstones
+   src/lakelog/replay.py: 'tombstones: dict[str, int] = {} if base is None else dict(base.tombstones)' -> 'tombstones: dict[str, int] = {}'
+   first failure: FAILED tests/property/test_incremental_replay.py::TestIncrementalReplay::runTest
+   summary: 1 failed in 2.57s
+## test_delete_where: a row whose predicate is null is dropped (keep = ~filter)
+   src/lakelog/table.py: 'hit, keep = rows.filter(filter), rows.filter(~filter | filter.is_null())\n            assert hit.num_rows + keep.num_rows == rows.num_rows, f"{path}: filter split lost rows"' -> 'hit, keep = rows.filter(filter), rows.filter(~filter)'
+   first failure: FAILED tests/test_delete_where.py::test_a_row_whose_predicate_is_null_is_kept
+   summary: 1 failed, 6 passed in 0.37s
+## test_idempotent_append: no Txn skip before the data put (commit() still skips)
+   src/lakelog/table.py: 'if txn is not None and committed_txn(read, (txn,)):' -> 'if txn is not None and committed_txn(read, (txn,)) and False:'
+   first failure: FAILED tests/test_idempotent_append.py::test_replaying_a_batch_twice_leaves_the_table_unchanged
+   summary: 1 failed in 0.23s
+## test_actions_defaults: encoder writes fields equal to their defaults
+   src/lakelog/actions.py: 'if (v := getattr(a, f.name)) != f.default}' -> 'if (v := getattr(a, f.name)) is not dataclasses.MISSING}'
+   first failure: FAILED tests/unit/test_actions_defaults.py::test_fields_at_their_defaults_are_left_out_so_m1_commits_encode_to_the_same_bytes
+   summary: 1 failed in 0.17s
+## test_catch_up: load_snapshot reads only the listed keys (M1), so a lagging LIST shows as a gap
+   src/lakelog/log.py: 'top = latest_listed(store, root)\n    target = top if version is None else version\n    if not 0 <= target <= top:\n        raise NotFound(f"version {target} is outside 0..{top}")\n    return replay(read_commits(store, root, target))' -> 'found = list_versions(store, root)\n    top = max(found)\n    target = top if version is None else version\n    return replay((v, read_commit(store, root, v)) for v in found if v <= target)'
+   first failure: FAILED tests/test_catch_up.py::test_load_snapshot_is_complete_when_a_lagging_list_hides_a_middle_version_once
+   summary: 1 failed, 4 passed in 0.19s
+## test_rival_injection: commit() rebases blindly (ignores check() and the re-validation backstop)
+   src/lakelog/commit.py: 'conflict = check(txn, winners)' -> 'conflict = None'
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+   first failure: FAILED tests/property/test_rival_injection.py::test_commit_against_injected_rivals_keeps_every_invariant
+   summary: 1 failed in 5.20s
+## chaos WS mix (MinIO): commit() rebases blindly (ignores check() and the re-validation backstop)
+   src/lakelog/commit.py: 'conflict = check(txn, winners)' -> 'conflict = None'
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+   first failure: FAILED tests/chaos/test_concurrent_writers.py::test_conflict_mix_write_serializable_keeps_every_invariant[s3]
+   reason: E           AssertionError: O4: v8 removes ['data/46241d54b1ae4b2190aa7884507be8d4.parquet'], not live in snapshot(v7)
+   summary: 1 failed in 41.20s
+
+## Survivors (recorded, not hidden)
+## test_rival_injection: drop all of R3 (delete-delete and delete-read) and the re-validation backstop
+   src/lakelog/conflict.py: 'removed = sorted(a.path for a in winner.actions if isinstance(a, Remove))' -> 'removed = []'
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+   first failure: NONE - mutation SURVIVED
+   summary: 1 passed in 4.32s
+## chaos WS mix (MinIO): drop all of R3 (delete-delete, delete-read) and the re-validation backstop
+   src/lakelog/conflict.py: 'removed = sorted(a.path for a in winner.actions if isinstance(a, Remove))' -> 'removed = []'
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+   first failure: NONE - mutation SURVIVED
+   summary: 1 passed in 33.12s
+   (second MinIO run: same result, 1 passed in 35.32s)
+Why they survive: delete_where puts every scanned file in read_files and an always-true read_predicate. With R3
+dropped, a winner that rewrote a file we remove is caught by R4 (it is not a blind append and the predicate matches
+its Add: ConcurrentAppend); a stale Remove can only land when the winner removed the file outright and we also hit
+it, which neither the 200 Hypothesis examples nor these MinIO runs produced. Section 2 of the design says this
+mutation "is caught by the oracle"; with these tests it is not. The same mutation without R4 (commit() rebases
+blindly, above) is caught by both the rival-injection property and the MinIO chaos run (O4: stale remove).
+Dropping delete-delete alone is caught by tests/unit/test_conflict.py (T21 builder, 7 mutations) and, via the
+re-validation backstop, by test_commit_loop.py::test_a_stale_remove_is_never_written_even_when_the_checker_misses_it.

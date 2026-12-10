@@ -2,7 +2,7 @@ import pytest
 
 from lakelog.actions import Action, Add, Metadata, Protocol, Remove, decode_commit
 from lakelog.commit import Transaction, commit
-from lakelog.errors import UnsupportedProtocol, VersionExists
+from lakelog.errors import UnsupportedProtocol
 from lakelog.log import load_snapshot
 from lakelog.store import MemoryStore
 from tests.builders import SMALL_SCHEMA, Clock, genesis, log_key, log_keys, put_commit
@@ -80,12 +80,14 @@ def test_commit_rejects_writer_rule_violations_and_leaves_the_log_unchanged(acti
     assert log_keys(store, "t") == before
 
 
-def test_commit_on_a_stale_read_raises_version_exists_and_keeps_the_rival() -> None:
+def test_commit_on_a_stale_read_rebases_onto_the_rival_and_commits_at_v2() -> None:
     store = created()
     txn = stage(store, Add("data/mine", 1))
     rival = build_commit(1001, Add("data/rival", 1))
     put_commit(store, "t", 1, rival)
-    with pytest.raises(VersionExists):
-        commit(store, "t", txn, Clock(5000))
-    assert log_keys(store, "t") == ["t/_log/00000000000000000000.json", "t/_log/00000000000000000001.json"]
-    assert dict(load_snapshot(store, "t").files) == {"data/rival": Add("data/rival", 1)}
+    assert commit(store, "t", txn, Clock(5000)) == 2
+    assert log_keys(store, "t") == [f"t/_log/{v:020d}.json" for v in range(3)]
+    assert dict(load_snapshot(store, "t").files) == {
+        "data/rival": Add("data/rival", 1),
+        "data/mine": Add("data/mine", 1),
+    }

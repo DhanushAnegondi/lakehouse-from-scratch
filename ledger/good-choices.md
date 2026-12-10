@@ -24,3 +24,16 @@ Choices that paid off, with the evidence. Newest on top.
 - Real attack evidence: 16 processes racing with SIGKILLed writers gave 0 torn reads across ~15.7k reads; 8-process append races on
   Local and MinIO gave 120/120 contiguous versions; a lost S3 ACK was resolved through `commit_id`.
 - Evidence: docs/evidence/m1/workflow-fix-verify.md.
+
+## G-005 (2026-12-10) Spikes before numbers in design docs
+- The M2 architect ran a real OCC spike on LocalStore and MinIO before choosing retry parameters. It found that the snapshot cache is mandatory
+  (64M GETs without it) and that jittered backoff raises MinIO throughput from 12 to 19 commits/s at 16 writers.
+
+## G-006 (2026-12-10) Independent oracle in chaos runs
+- The chaos suite checks the final log with a model checker (O1-O7: unique versions, every acknowledged add present, no double remove,
+  serial-order equivalence). It caught a blind-rebase mutation as "O4: v8 removes a file not live in v7".
+
+## G-007 (2026-12-10) A different-vendor reviewer after our own three-lens panel
+- Three Opus and Fable verify rounds approved M2, and Gemini 4 Neon still found two real should-fix bugs (a partial multi-`Txn` skip and an unbounded `catch_up`). Both were reproduced and are now test-guarded.
+- The fix itself then went through a 3-lens panel (Fable concurrency, ponytail code, ponytail tests). That panel found a duplicate-`app_id` edge case and stale design text, both fixed.
+- Principle: pstack `agent-council`; review diversity beats review count.

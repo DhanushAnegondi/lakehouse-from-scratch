@@ -1,0 +1,6 @@
+X27: lost version NotFound -> return version
+FAILED tests/test_commit_loop.py::test_a_lost_claim_whose_version_then_reads_as_missing_is_a_corrupt_table_not_our_commit
+1 failed, 39 passed in 0.21s
+X29: snapshot cache never stored
+FAILED tests/test_idempotent_append.py::test_a_handle_appends_without_rereading_the_log_it_already_holds
+1 failed, 16 passed in 0.30s

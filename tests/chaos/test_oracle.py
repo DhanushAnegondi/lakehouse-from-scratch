@@ -1,0 +1,213 @@
+import dataclasses
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from lakelog.actions import (
+    Action,
+    Add,
+    Commit,
+    CommitInfo,
+    Metadata,
+    Protocol,
+    Remove,
+    schema_from_arrow,
+    schema_to_arrow,
+)
+from lakelog.conflict import Isolation
+from lakelog.errors import CorruptTable
+from lakelog.store import MemoryStore
+from tests.builders import put_commit
+from tests.chaos.harness import ROOT, SCHEMA
+from tests.chaos.oracle import Observed, Op, observe, verify
+
+FIELDS = schema_from_arrow(SCHEMA)
+
+
+class History:
+    def __init__(self) -> None:
+        self.store = MemoryStore()
+        self.version = 0
+        put_commit(
+            self.store,
+            ROOT,
+            0,
+            Commit(CommitInfo(1000, "create", "c0"), (Protocol(1, 1), Metadata("t", FIELDS, 3))),
+        )
+
+    def file(self, name: str, *rows: tuple[str, int]) -> Add:
+        data = pa.Table.from_pylist([{"id": i, "bucket": b} for i, b in rows], schema=SCHEMA)
+        sink = pa.BufferOutputStream()
+        pq.write_table(data.cast(schema_to_arrow(FIELDS)), sink)
+        self.store.put(f"{ROOT}/data/{name}", sink.getvalue().to_pybytes())
+        return Add(f"data/{name}", 1)
+
+    def commit(self, operation: str, *actions: Action, read_version: int | None = None, cid: str = "") -> int:
+        self.version += 1
+        info = CommitInfo(
+            1000 + self.version, operation, cid or f"c{self.version}", read_version=read_version
+        )
+        put_commit(self.store, ROOT, self.version, Commit(info, actions))
+        return self.version
+
+    def seen(self) -> Observed:
+        return observe(self.store, ROOT)
+
+
+def append(writer: str, version: int, *rows: str) -> Op:
+    return Op(writer, "append", "acked", version, rows)
+
+
+def delete(version: int, bucket: int, isolation: Isolation = "write_serializable") -> Op:
+    return Op("d", "delete", "acked", version, buckets=(bucket,), isolation=isolation)
+
+
+def two_appends_and_a_delete() -> tuple[History, list[Op]]:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    fb = h.file("fb", ("b1", 1), ("b2", 2))
+    h.commit("append", fa)
+    h.commit("append", fb)
+    h.commit(
+        "delete",
+        Remove(fa.path),
+        Remove(fb.path),
+        h.file("fa2", ("a1", 0)),
+        h.file("fb2", ("b2", 2)),
+        read_version=2,
+    )
+    return h, [append("a", 1, "a1", "a2"), append("b", 2, "b1", "b2"), delete(3, 1)]
+
+
+def delete_over_a_later_append(isolation: Isolation) -> tuple[History, list[Op]]:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    h.commit("append", fa)
+    h.commit("append", h.file("fc", ("c1", 1)))
+    h.commit("delete", Remove(fa.path), h.file("fa2", ("a1", 0)), read_version=1)
+    return h, [append("a", 1, "a1", "a2"), append("c", 2, "c1"), delete(3, 1, isolation)]
+
+
+def test_a_serial_history_passes() -> None:
+    h, journal = two_appends_and_a_delete()
+    verify(h.seen(), journal)
+
+
+def test_a_write_serializable_delete_ordered_before_a_later_blind_append_passes() -> None:
+    h, journal = delete_over_a_later_append("write_serializable")
+    verify(h.seen(), journal)
+
+
+def test_o1_a_listing_with_a_gap_fails() -> None:
+    h, journal = two_appends_and_a_delete()
+    seen = h.seen()
+    with pytest.raises(AssertionError, match="O1"):
+        verify(dataclasses.replace(seen, listed=[0, 1, 3]), journal)
+
+
+def test_o1_timestamps_that_do_not_increase_fail() -> None:
+    h, journal = two_appends_and_a_delete()
+    seen = h.seen()
+    v2, c2 = seen.log[2]
+    stale = Commit(dataclasses.replace(c2.info, timestamp_ms=1), c2.actions)
+    with pytest.raises(CorruptTable):
+        verify(dataclasses.replace(seen, log=[*seen.log[:2], (v2, stale), *seen.log[3:]]), journal)
+
+
+def test_o2_a_commit_id_landing_twice_fails() -> None:
+    h = History()
+    h.commit("append", h.file("fa", ("a1", 0)), cid="same")
+    h.commit("append", h.file("fb", ("b1", 0)), cid="same")
+    with pytest.raises(AssertionError, match="O2"):
+        verify(h.seen(), [append("a", 1, "a1"), append("b", 2, "b1")])
+
+
+def test_o3_an_ack_for_a_version_holding_other_rows_fails() -> None:
+    h, journal = two_appends_and_a_delete()
+    with pytest.raises(AssertionError, match="O3"):
+        verify(h.seen(), [append("a", 2, "a1", "a2"), journal[2]])
+
+
+def test_o3_a_delete_commit_nobody_acked_fails() -> None:
+    h, journal = two_appends_and_a_delete()
+    with pytest.raises(AssertionError, match="O3"):
+        verify(h.seen(), journal[:2])
+
+
+def test_o4_a_stale_remove_fails() -> None:
+    h = History()
+    fa = h.file("fa", ("a1", 1))
+    h.commit("append", fa)
+    h.commit("delete", Remove(fa.path), read_version=1)
+    h.commit("delete", Remove(fa.path), read_version=1)
+    with pytest.raises(AssertionError, match="O4"):
+        verify(h.seen(), [append("a", 1, "a1"), delete(2, 1), delete(3, 1)])
+
+
+def test_o5_a_rewrite_that_invents_a_row_fails() -> None:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    h.commit("append", fa)
+    h.commit("delete", Remove(fa.path), h.file("fa2", ("a1", 0), ("zz", 0)), read_version=1)
+    with pytest.raises(AssertionError, match="O5"):
+        verify(h.seen(), [append("a", 1, "a1", "a2"), delete(2, 1)])
+
+
+def test_o5_a_delete_that_drops_a_row_outside_its_filter_fails() -> None:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    h.commit("append", fa)
+    h.commit("delete", Remove(fa.path), read_version=1)
+    with pytest.raises(AssertionError, match="O5"):
+        verify(h.seen(), [append("a", 1, "a1", "a2"), delete(2, 1)])
+
+
+def test_o6_a_write_serializable_delete_that_eats_a_later_append_fails() -> None:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    fc = h.file("fc", ("c1", 1))
+    h.commit("append", fa)
+    h.commit("append", fc)
+    h.commit("delete", Remove(fa.path), Remove(fc.path), h.file("fa2", ("a1", 0)), read_version=1)
+    with pytest.raises(AssertionError, match="O6"):
+        verify(h.seen(), [append("a", 1, "a1", "a2"), append("c", 2, "c1"), delete(3, 1)])
+
+
+def test_o6_a_serializable_delete_committed_over_a_later_append_fails() -> None:
+    h, journal = delete_over_a_later_append("serializable")
+    with pytest.raises(AssertionError, match="O6"):
+        verify(h.seen(), journal)
+
+
+def test_o6_a_delete_without_a_read_version_fails() -> None:
+    h = History()
+    fa = h.file("fa", ("a1", 1))
+    h.commit("append", fa)
+    h.commit("delete", Remove(fa.path))
+    with pytest.raises(AssertionError, match="O6"):
+        verify(h.seen(), [append("a", 1, "a1"), delete(2, 1)])
+
+
+def test_o7_rows_appended_twice_fail() -> None:
+    h = History()
+    h.commit("append", h.file("fa", ("a1", 0)))
+    h.commit("append", h.file("fb", ("a1", 0)))
+    with pytest.raises(AssertionError, match="O7"):
+        verify(h.seen(), [append("a", 1, "a1")])
+
+
+def test_o7_an_op_reported_as_failed_whose_rows_landed_fails() -> None:
+    h = History()
+    h.commit("append", h.file("fa", ("a1", 0)))
+    h.commit("append", h.file("fb", ("b1", 0)))
+    failed = Op("b", "append", "conflict", rows=("b1",))
+    with pytest.raises(AssertionError, match="O7"):
+        verify(h.seen(), [append("a", 1, "a1"), failed])
+
+
+def test_o7_an_unknown_outcome_may_land_once() -> None:
+    h = History()
+    h.commit("append", h.file("fa", ("a1", 0)))
+    h.commit("append", h.file("fb", ("b1", 0)))
+    verify(h.seen(), [append("a", 1, "a1"), Op("b", "append", "unknown", rows=("b1",))])

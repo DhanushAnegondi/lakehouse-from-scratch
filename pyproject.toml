@@ -34,6 +34,9 @@ known-first-party = ["lakelog", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["lakelog.commit.RetryPolicy"]
+
 [tool.mypy]
 strict = true
 files = ["src", "tests"]

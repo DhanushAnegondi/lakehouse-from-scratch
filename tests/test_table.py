@@ -221,18 +221,18 @@ def test_append_whose_commit_landed_but_whose_ack_was_lost_returns_that_version_
     assert table.scan().num_rows == 4
 
 
-def test_append_that_loses_the_version_to_a_rival_raises_version_exists(rows: pa.Table) -> None:
+def test_append_that_loses_the_version_to_a_rival_rebases_and_commits_at_v2(rows: pa.Table) -> None:
     store = RivalFirst()
     table = Table.create(store, "wiki", rows.schema, clock=Clock(1000))
     store.armed = True
-    with pytest.raises(VersionExists):
-        table.append(rows.slice(0, 4))
-    assert log_keys(store, "wiki") == [
-        "wiki/_log/00000000000000000000.json",
-        "wiki/_log/00000000000000000001.json",
-    ]
-    assert dict(table.snapshot().files) == {"data/rival.parquet": Add("data/rival.parquet", 1)}
-    assert table.history()[0][1].commit_id == "c2000"
+    assert table.append(rows.slice(0, 4)) == 2
+    assert log_keys(store, "wiki") == [f"wiki/_log/{v:020d}.json" for v in range(3)]
+    [ours] = set(table.snapshot().files) - {"data/rival.parquet"}
+    assert set(table.snapshot().files) == {"data/rival.parquet", ours}
+    assert len(store.list("wiki/data/")) == 1
+    history = table.history()
+    assert history[1][1].commit_id == "c2000"
+    assert history[0][1].timestamp_ms == 2001
 
 
 def test_append_refuses_a_table_with_a_newer_writer_version(rows: pa.Table) -> None:

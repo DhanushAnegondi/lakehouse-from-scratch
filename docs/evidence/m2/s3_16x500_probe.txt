@@ -1,0 +1,2 @@
+s3 arm=probe W=16 N=500 base=10.0ms cap=1000.0ms commits=8000 wall=533.7s rate=15/s attempts mean=2.84 p50=2 p99=12 max=26 req/commit=get:14.6,get_404:2.8,put_commit:2.8,put_data:1.0
+exit=0

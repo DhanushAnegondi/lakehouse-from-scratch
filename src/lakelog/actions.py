@@ -49,6 +49,7 @@ class Add:
     path: str
     size: int
     stats: str | None = None
+    data_change: bool = True
 
     def __post_init__(self) -> None:
         _inside_table(self.path)
@@ -59,6 +60,7 @@ class Add:
 @dataclass(frozen=True, slots=True)
 class Remove:
     path: str
+    data_change: bool = True
 
     def __post_init__(self) -> None:
         _inside_table(self.path)
@@ -110,6 +112,7 @@ class CommitInfo:
     timestamp_ms: int
     operation: str
     commit_id: str
+    read_version: int | None = None
 
 
 Action = Add | Remove | Metadata | Protocol | Txn
@@ -185,11 +188,17 @@ def _action_json(a: Action | Unknown) -> dict[str, Any]:
     if isinstance(a, Metadata):
         fields = [_field_json(f) for f in a.schema]
         return {"next_field_id": a.next_field_id, "schema": {"fields": fields}, "table_id": a.table_id}
-    return {k: v for k, v in dataclasses.asdict(a).items() if v is not None}
+    return _flat_json(a)
+
+
+def _flat_json(a: Add | Remove | Protocol | Txn | Unknown | CommitInfo) -> dict[str, Any]:
+    # A field equal to its declared default is left out, so M1 commits keep their bytes.
+    fields = dataclasses.fields(a)
+    return {f.name: v for f in fields if (type(v := getattr(a, f.name)), v) != (type(f.default), f.default)}
 
 
 def encode_commit(commit: Commit) -> bytes:
-    lines = [("commit_info", dataclasses.asdict(commit.info))]
+    lines = [("commit_info", _flat_json(commit.info))]
     lines += [(TAGS[type(a)], _action_json(a)) for a in commit.actions]
     return b"".join(
         json.dumps({tag: body}, sort_keys=True, separators=(",", ":")).encode() + b"\n" for tag, body in lines

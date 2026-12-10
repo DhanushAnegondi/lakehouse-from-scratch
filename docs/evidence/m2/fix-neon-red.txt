@@ -1,0 +1,40 @@
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.builders.Firehose object at 0x7cc4f362a4b0>
+key = 't/_log/00000000000000005001.json'
+
+    def get(self, key: str) -> bytes:
+        if self.next is not None and "/_log/" in key:
+            self.log_gets += 1
+>           assert self.log_gets <= self.max_log_gets, "the log was read without end"
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: the log was read without end
+
+tests/builders.py:103: AssertionError
+_ test_a_data_change_that_is_not_a_bool_is_refused_before_it_is_written[int-1] _
+
+value = 1
+
+    @pytest.mark.parametrize("value", [0, 1], ids=["int-0", "int-1"])
+    def test_a_data_change_that_is_not_a_bool_is_refused_before_it_is_written(value: int) -> None:
+        store = MemoryStore()
+        staged = Commit(CommitInfo(1, "append", "c"), (Add("data/a", 1, data_change=value),))  # type: ignore[arg-type]
+>       with pytest.raises(ValueError, match="no reader can decode"):
+E       Failed: DID NOT RAISE ValueError
+
+tests/unit/test_actions_defaults.py:64: Failed
+=========================== short test summary info ============================
+FAILED tests/test_commit_loop.py::test_a_commit_with_several_txns_skips_only_when_every_one_is_done[one-txn-done-conflicts-in-read]
+FAILED tests/test_commit_loop.py::test_a_commit_with_several_txns_skips_only_when_every_one_is_done[one-txn-done-conflicts-on-rebase]
+FAILED tests/test_commit_loop.py::test_a_commit_with_several_txns_skips_only_when_every_one_is_done[one-done-one-older-conflicts-in-read]
+FAILED tests/test_commit_loop.py::test_a_commit_with_several_txns_skips_only_when_every_one_is_done[one-done-one-older-conflicts-on-rebase]
+FAILED tests/test_commit_loop.py::test_a_firehose_of_winners_exhausts_the_attempts_instead_of_catching_up_forever
+FAILED tests/test_commit_loop.py::test_a_retry_policy_out_of_bounds_is_refused[no-attempts]
+FAILED tests/test_commit_loop.py::test_a_retry_policy_out_of_bounds_is_refused[negative-base]
+FAILED tests/test_commit_loop.py::test_a_retry_policy_out_of_bounds_is_refused[negative-cap]
+FAILED tests/test_commit_loop.py::test_backoff_of_any_attempt_number_stays_within_the_cap
+FAILED tests/test_catch_up.py::test_catch_up_stops_at_its_limit_with_the_consistent_snapshot_reached_so_far
+FAILED tests/test_catch_up.py::test_catch_up_counts_the_lost_version_toward_its_limit
+FAILED tests/test_catch_up.py::test_a_warm_handle_returns_a_snapshot_while_writers_outrun_its_reads
+FAILED tests/unit/test_actions_defaults.py::test_a_data_change_that_is_not_a_bool_is_refused_before_it_is_written[int-1]
+13 failed, 78 passed in 1.02s

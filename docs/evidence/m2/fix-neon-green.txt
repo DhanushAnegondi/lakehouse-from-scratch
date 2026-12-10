@@ -1,0 +1,15 @@
+tests/test_idempotent_append.py .................                        [ 38%]
+tests/test_log.py ..........                                             [ 40%]
+tests/test_smoke.py .                                                    [ 41%]
+tests/test_table.py ..............................                       [ 46%]
+tests/unit/test_actions.py ............................................. [ 55%]
+......................................                                   [ 63%]
+tests/unit/test_actions_defaults.py .........                            [ 64%]
+tests/unit/test_conflict.py ............................................ [ 73%]
+........................................................................ [ 87%]
+......................                                                   [ 91%]
+tests/unit/test_replay.py ........................                       [ 96%]
+tests/unit/test_s3_store.py ............                                 [ 99%]
+tests/unit/test_schema.py .....                                          [100%]
+
+===================== 511 passed, 37 deselected in 35.29s ======================

@@ -1,0 +1,32 @@
+# M2 verify round 1 fixes: RED, branch m2-concurrency, base f986156, 2026-12-09
+## New tests on unfixed HEAD (Txn round-trip, delete lower bound in the thread race)
+$ uv run pytest -q -p no:randomly tests/test_idempotent_append.py tests/test_catch_up.py tests/unit/test_conflict.py tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant
+7 failed, 160 passed in 3.09s
+E       AssertionError: assert []
+E       Failed: DID NOT RAISE ValueError
+FAILED tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant[local]
+FAILED tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant[memory]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[app-id-int]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-int]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-list]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[version-bool]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[version-float]
+
+## Mutant M08 Transaction default isolation = serializable
+   src/lakelog/conflict.py: 'isolation: Isolation = "write_serializable"' -> 'isolation: Isolation = "serializable"'
+$ uv run pytest -q tests/unit/test_conflict.py::test_a_transaction_that_names_no_isolation_is_write_serializable
+E       AssertionError: assert Conflict('ConcurrentAppend: version 2, path data/d') is None
+E        +  where Conflict('ConcurrentAppend: version 2, path data/d') = check(Transaction(read=Snapshot(version=1, timestamp_ms=1001, metadata=Metadata(table_id='t', schema=(Field(id=1, name='a', ...iles=frozenset({'data/a', 'data/b'}), read_predicate=<function everything at 0x797ca790f600>, isolation='serializable'), [(2, Commit(info=CommitInfo(timestamp_ms=1002, operation='append', commit_id='c1002', read_version=None), actions=(Add(path='data/d', size=1, stats=None, data_change=True),)))])
+E        +    where [(2, Commit(info=CommitInfo(timestamp_ms=1002, operation='append', commit_id='c1002', read_version=None), actions=(Add(path='data/d', size=1, stats=None, data_change=True),)))] = winners((Add(path='data/d', size=1, stats=None, data_change=True),))
+FAILED tests/unit/test_conflict.py::test_a_transaction_that_names_no_isolation_is_write_serializable
+1 failed in 0.22s
+
+## Mutant M26 catch_up ignores first and re-GETs the lost version
+   src/lakelog/log.py: 'winners = [] if first is None else [(Version(base.version + 1), first)]' -> 'winners = []'
+$ uv run pytest -q tests/test_catch_up.py::test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest
+E       AssertionError: assert ['t/_log/0000...0000004.json'] == ['t/_log/0000...0000004.json']
+E         
+E         At index 0 diff: 't/_log/00000000000000000002.json' != 't/_log/00000000000000000003.json'
+E         Left contains one more item: 't/_log/00000000000000000004.json'
+E         Use -v to get more diff
+FAILED tests/test_catch_up.py::test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest

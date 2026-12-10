@@ -1,5 +1,6 @@
 from lakelog.actions import (
     Action,
+    Add,
     Commit,
     CommitInfo,
     Field,
@@ -10,7 +11,7 @@ from lakelog.actions import (
     Version,
     encode_commit,
 )
-from lakelog.store import ObjectStore
+from lakelog.store import MemoryStore, ObjectStore
 
 
 def f(id: int, name: str, type: Primitive | tuple[Field, ...]) -> Field:
@@ -73,3 +74,33 @@ class Clock:
 
     def __call__(self) -> int:
         return self.now
+
+
+A, B, C, D, E, Z = "data/a", "data/b", "data/c", "data/d", "data/e", "data/z"
+EVOLVED = Metadata(table_id="t", schema=(*SMALL_SCHEMA, f(2, "b", "string")), next_field_id=3)
+
+
+def at_v1_with_a_and_b(store: ObjectStore, root: str = "t") -> None:
+    put_commit(store, root, 0, genesis(1000))
+    put_commit(store, root, 1, commit(1001, Add(A, 1), Add(B, 1)))
+
+
+class Sleeps(list[float]):
+    def __call__(self, seconds: float) -> None:
+        self.append(seconds)
+
+
+class Firehose(MemoryStore):
+    def __init__(self, root: str, max_log_gets: int = 5000) -> None:
+        super().__init__()
+        self.root, self.max_log_gets = root, max_log_gets
+        self.next: int | None = None
+        self.log_gets = 0
+
+    def get(self, key: str) -> bytes:
+        if self.next is not None and "/_log/" in key:
+            self.log_gets += 1
+            assert self.log_gets <= self.max_log_gets, "the log was read without end"
+            put_commit(self, self.root, self.next, commit(1000 + self.next, Add(f"data/fire{self.next}", 1)))
+            self.next += 1
+        return super().get(key)

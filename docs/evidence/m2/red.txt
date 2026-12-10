@@ -1,0 +1,103 @@
+# M2 RED run: tests written before the code (pipeline-tester)
+# date 2026-12-09T22:31:37Z | branch m2-concurrency | HEAD f5c69c0 + uncommitted tests/ changes
+# env: Python 3.12.3, pytest 9.2.0, hypothesis 6.170.35, pyarrow 26.0.1, 8 cores, Linux 6.8.0-117-generic
+# files:  M tests/builders.py  M tests/test_commit.py  M tests/test_table.py ?? tests/chaos/ ?? tests/property/test_incremental_replay.py ?? tests/property/test_rival_injection.py ?? tests/test_catch_up.py ?? tests/test_commit_loop.py ?? tests/test_delete_where.py ?? tests/test_idempotent_append.py ?? tests/unit/test_actions_defaults.py ?? tests/unit/test_conflict.py 
+
+$ make lint
+All checks passed!
+uv run ruff format --check .
+53 files already formatted
+exit=0
+
+$ make type        # mypy --strict over src + tests; every error is a missing M2 name
+error codes:
+     47 attr-defined
+     70 call-arg
+      6 import-not-found
+      2 union-attr
+missing names (distinct messages):
+     25 Unexpected keyword argument "txn" for "append" of "Table"  [call-arg]
+     25 Too many arguments for "commit"  [call-arg]
+     23 "Table" has no attribute "delete_where"  [attr-defined]
+      8 "CommitInfo" has no attribute "read_version"  [attr-defined]
+      6 Cannot find implementation or library stub for module named "lakelog.conflict"  [import-not-found]
+      5 Module "lakelog.errors" has no attribute "Conflict"  [attr-defined]
+      4 Unexpected keyword argument "data_change" for "Remove"  [call-arg]
+      4 Unexpected keyword argument "data_change" for "Add"  [call-arg]
+      4 Unexpected keyword argument "base" for "replay"  [call-arg]
+      3 Module "lakelog.commit" has no attribute "RetryPolicy"  [attr-defined]
+      2 Unexpected keyword argument "retry" for "open" of "Table"  [call-arg]
+      2 Unexpected keyword argument "read_version" for "CommitInfo"  [call-arg]
+      2 Module "lakelog.log" has no attribute "catch_up"  [attr-defined]
+      2 "Add" has no attribute "data_change"  [attr-defined]
+      1 Unexpected keyword argument "retry" for "create" of "Table"  [call-arg]
+      1 Unexpected keyword argument "read_predicate" for "Transaction"  [call-arg]
+      1 Unexpected keyword argument "read_files" for "Transaction"  [call-arg]
+      1 Unexpected keyword argument "isolation" for "Transaction"  [call-arg]
+      1 "Remove" has no attribute "data_change"  [attr-defined]
+      1 "LakelogError" has no attribute "version"  [attr-defined]
+      1 "LakelogError" has no attribute "path"  [attr-defined]
+      1 "LakelogError" has no attribute "kind"  [attr-defined]
+      1 Item "Remove" of "Add | Remove" has no attribute "data_change"  [union-attr]
+      1 Item "Add" of "Add | Remove" has no attribute "data_change"  [union-attr]
+make: *** [Makefile:16: type] Error 1
+
+$ uv run pytest -q   (what make check runs after type; collection stops at the first missing import)
+E   ModuleNotFoundError: No module named 'lakelog.conflict'
+E   ModuleNotFoundError: No module named 'lakelog.conflict'
+E   ImportError: cannot import name 'catch_up' from 'lakelog.log' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py)
+E   ImportError: cannot import name 'RetryPolicy' from 'lakelog.commit' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py)
+E   ImportError: cannot import name 'catch_up' from 'lakelog.log' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py)
+E   ImportError: cannot import name 'RetryPolicy' from 'lakelog.commit' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py)
+E   ImportError: cannot import name 'RetryPolicy' from 'lakelog.commit' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py)
+E   ModuleNotFoundError: No module named 'lakelog.conflict'
+ERROR tests/chaos/test_concurrent_writers.py
+ERROR tests/chaos/test_oracle.py
+ERROR tests/property/test_incremental_replay.py
+ERROR tests/property/test_rival_injection.py
+ERROR tests/test_catch_up.py
+ERROR tests/test_commit_loop.py
+ERROR tests/test_delete_where.py
+ERROR tests/unit/test_conflict.py
+30 deselected, 8 errors in 0.80s
+
+$ uv run pytest -q -rf --continue-on-collection-errors   (per-test RED for modules that import)
+FAILED tests/test_commit.py::test_commit_on_a_stale_read_rebases_onto_the_rival_and_commits_at_v2
+FAILED tests/test_idempotent_append.py::test_replaying_a_batch_twice_leaves_the_table_unchanged
+FAILED tests/test_idempotent_append.py::test_an_older_batch_replayed_after_a_newer_one_is_skipped
+FAILED tests/test_idempotent_append.py::test_a_replay_through_a_fresh_handle_is_skipped_too
+FAILED tests/test_idempotent_append.py::test_a_commit_whose_outcome_was_unknown_then_retried_commits_once
+FAILED tests/test_idempotent_append.py::test_a_lost_ack_returns_the_version_and_a_retry_of_the_batch_is_skipped
+FAILED tests/test_idempotent_append.py::test_two_apps_are_independent - TypeE...
+FAILED tests/test_idempotent_append.py::test_a_quiet_batch_with_zero_rows_still_records_its_txn
+FAILED tests/test_idempotent_append.py::test_the_txn_rides_in_the_same_commit_as_the_add
+FAILED tests/test_idempotent_append.py::test_a_recut_batch_skips_and_the_job_resumes_from_the_committed_cursor
+FAILED tests/test_idempotent_append.py::test_a_twin_that_commits_the_batch_first_makes_the_rebased_append_skip
+FAILED tests/test_table.py::test_append_that_loses_the_version_to_a_rival_rebases_and_commits_at_v2
+FAILED tests/unit/test_actions_defaults.py::test_m1_bytes_decode_with_data_change_true_and_no_read_version
+FAILED tests/unit/test_actions_defaults.py::test_non_default_fields_are_written_and_read_back
+FAILED tests/unit/test_actions_defaults.py::test_defaults_are_true_and_none
+FAILED tests/unit/test_actions_defaults.py::test_a_data_change_that_is_not_a_bool_is_corrupt[string]
+FAILED tests/unit/test_actions_defaults.py::test_a_data_change_that_is_not_a_bool_is_corrupt[int]
+FAILED tests/unit/test_actions_defaults.py::test_a_data_change_that_is_not_a_bool_is_corrupt[null]
+18 failed, 242 passed, 30 deselected, 8 errors in 25.35s
+
+$ uv run pytest -q -rf --continue-on-collection-errors 2>&1 | first assertion line of each failure
+      8 E       TypeError: Table.append() got an unexpected keyword argument 'txn'
+      3 E   ModuleNotFoundError: No module named 'lakelog.conflict'
+      3 E   ImportError: cannot import name 'RetryPolicy' from 'lakelog.commit' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py)
+      3 E       Failed: DID NOT RAISE CorruptTable
+      2 E           TypeError: Table.append() got an unexpected keyword argument 'txn'
+      2 E   ImportError: cannot import name 'catch_up' from 'lakelog.log' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py)
+      1 E       TypeError: CommitInfo.__init__() got an unexpected keyword argument 'read_version'
+      1 E               lakelog.errors.VersionExists: wiki/_log/00000000000000000001.json
+      1 E               lakelog.errors.VersionExists: t/_log/00000000000000000001.json
+      1 E       AttributeError: 'CommitInfo' object has no attribute 'read_version'
+      1 E       AttributeError: 'Add' object has no attribute 'data_change'
+
+$ uv run pytest -m "chaos or integration" tests/chaos -q   (chaos and MinIO runs)
+E   ModuleNotFoundError: No module named 'lakelog.conflict'
+E   ModuleNotFoundError: No module named 'lakelog.conflict'
+ERROR tests/chaos/test_concurrent_writers.py
+ERROR tests/chaos/test_oracle.py
+2 errors in 0.51s

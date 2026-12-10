@@ -2,6 +2,30 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-014 (2026-12-10) Workflow `agentType: 'python-agent'` not found
+- Symptom: the M2 Neon-fix workflow failed at its first agent: "agent type 'python-agent' not found".
+- Root cause: Unishare agents live in nested folders (`.claude/agents/uni-de/python-agent.md`), which the workflow agent registry does not load. Only built-in types are registered.
+- Fix: briefs now say "Act as the agent defined in .claude/agents/<pack>/<name>.md (read it)" and drop `agentType`.
+- Check: the relaunched run (wf_5c21d1ab-cf2) got past its first agent.
+
+## E-013 (2026-12-10) Fix rounds ran out of wall time before committing
+- Symptom: verify-loop fix agents for M2 rounds 1 and 2 returned with GREEN `make check` but uncommitted work, because the
+  25-minute chaos suite was still running.
+- Root cause: The fix brief required the chaos rerun before commit, and the agent turn ended first.
+- Fix: The orchestrator finished by hand: two tests for the round-3 survivors, mutation proof, `make it` and `make chaos`, then commit.
+- Lesson: L-007.
+
+## E-012 (2026-12-10) A Txn with a wrongly typed cursor bricked the table
+- Symptom: `append(data, Txn('job', 1, 12345))` committed v1; every later read raised `CorruptTable`.
+- Root cause: The constructor and encoder did not check runtime types, and only the decoder did, so the writer could produce a log no reader accepts.
+- Fix: `write_commit` encodes, then decodes, before `put_if_absent`; it refuses a commit no reader can decode (all action types).
+- Check: 5 cases in tests/test_idempotent_append.py. Found by the idempotency verifier (round 1 and 2, flagged blocking).
+
+## E-011 (2026-12-10) Directory LIST is not a point-in-time view
+- Symptom (Fable design-review prototype): while one writer links commits in order, LIST shows version k+1 without k in 564 of 813 lists.
+- Root cause: readdir over a changing directory is not a snapshot. S3 LIST has similar lag semantics.
+- Fix: catch-up probes by GET; full loads GET 0..max(listed). Check: `test_load_snapshot_is_complete_when_a_lagging_list_hides_a_middle_version_once`.
+
 ## E-010 (2026-12-09) fsync before flush: commits durable at 0 bytes (found by Gemini 4 Neon)
 - Symptom: A monkeypatched `os.fsync` saw the temp file at size 0, expecting 71 or 72. `make check` was green: no test looked at durability.
 - Root cause: `open("wb")` is buffered. `os.fsync(f.fileno())` ran before `flush()`, so the bytes were still in Python's buffer and not yet in the OS.
