@@ -14,7 +14,7 @@ from lakelog.stats import Filter
 from lakelog.store import LocalStore, ObjectStore
 from lakelog.table import HOUR_MS, Table
 from tests.builders import log_key
-from tests.chaos.faults import KILLED, DroppingProxy, Fault, When, killed, raises, start_writer
+from tests.chaos.faults import KILLED, DroppingProxy, Fault, When, killed, raises, reap, start_writer
 from tests.chaos.harness import ROOT, SCHEMA, acked, batch, minio_store, new_table, race, s3_at
 from tests.chaos.oracle import Op, observe, verify, verify_checkpoints
 from tests.checkpoints import checkpointed, pointer, replayed
@@ -76,6 +76,7 @@ def test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen
         journal = list(pool.map(write, range(16)))
     check_log(store, journal, top=16)
     assert sorted(op.version or 0 for op in journal) == list(range(1, 17))
+    assert all(tap.fired == 1 for tap in taps)
     claims = [tap.claims() for tap in taps]
     assert Counter(c[0] for c in claims) == {(log_key(ROOT, 1), "ok"): 1, (log_key(ROOT, 1), "412"): 15}
     for op, tap, claim in zip(journal, taps, claims, strict=True):
@@ -157,6 +158,8 @@ def test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers
     assert Table.open(store, ROOT).checkpoint() == 10
     assert pointer(store, ROOT) == {"version": 10}
     assert load_snapshot(store, ROOT) == replayed(store, ROOT, 10)
+    if isinstance(store, LocalStore):
+        assert len(store.sweep_temp(wall_ms() + MINUTE_MS)) == (when == "mid")
 
 
 @pytest.mark.parametrize("kind", STORES)
@@ -236,9 +239,19 @@ def test_mode_6_a_writer_sigkilled_while_minio_answers_its_commit_put_has_commit
     store = minio_store()
     seeded(store)
     writers: list[Any] = []
-    proxy = DroppingProxy(lands=True, on_drop=lambda: writers[0].kill())
-    writers.append(start_writer(s3_at(store.bucket, proxy.endpoint), "append"))
-    assert writers[0].wait(timeout=90) == KILLED, writers[0].stderr.read()
+    spawned = threading.Event()
+
+    def kill_writer() -> None:
+        assert spawned.wait(timeout=30)
+        writers[0].kill()
+
+    with DroppingProxy(lands=True, on_drop=kill_writer) as proxy:
+        writers.append(start_writer(s3_at(store.bucket, proxy.endpoint), "append"))
+        spawned.set()
+        try:
+            assert writers[0].wait(timeout=90) == KILLED, writers[0].stderr.read()
+        finally:
+            reap(writers[0])
     assert proxy.dropped == 1
     check_log(store, [SEEDED, UNKNOWN], top=2)
     assert Table.open(store, ROOT).append(batch("k", 0), txn=Txn("k", 0)) is None
@@ -254,7 +267,9 @@ def test_mode_7_a_put_that_landed_and_then_answers_412_to_the_retry_is_resolved_
     seeded(store)
     tap = Fault(store, "/_log/", "after", raises(VersionExists("ack lost, the retry saw 412")))
     assert Table.open(tap, ROOT).append(batch("k", 0)) == 2
+    assert tap.fired == 1
     assert tap.claims() == [(log_key(ROOT, 2), "ok")]
+    assert tap.gets().count(log_key(ROOT, 2)) == 2
     check_log(store, [SEEDED, Op("k", "append", "acked", 2, KILLED_ROWS)], top=2)
     assert ids(Table.open(store, ROOT)) == sorted(KILLED_ROWS + SEED)
 
@@ -289,9 +304,9 @@ def test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_ex
 ) -> None:
     store = minio_store()
     seeded(store)
-    proxy = DroppingProxy(lands)
-    tap = Fault(s3_at(store.bucket, proxy.endpoint))
-    assert Table.open(tap, ROOT).append(batch("k", 0)) == 2
+    with DroppingProxy(lands) as proxy:
+        tap = Fault(s3_at(store.bucket, proxy.endpoint))
+        assert Table.open(tap, ROOT).append(batch("k", 0)) == 2
     assert proxy.dropped == 1
     assert tap.claims() == [(log_key(ROOT, 2), "412" if lands else "ok")]
     check_log(store, [SEEDED, Op("k", "append", "acked", 2, KILLED_ROWS)], top=2)

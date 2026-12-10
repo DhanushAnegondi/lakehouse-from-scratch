@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import select
@@ -44,6 +45,7 @@ class Fault:
     ) -> None:
         self.inner, self.part, self.when, self.act = inner, part, when, act
         self.calls: list[tuple[str, str, str]] = []
+        self.fired = 0
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.inner, name)
@@ -74,6 +76,7 @@ class Fault:
         hit = self.part is not None and self.part in key
         if hit:
             self.part = None
+            self.fired += 1
         if hit and self.when == "before":
             self.act()
         try:
@@ -89,13 +92,19 @@ class Fault:
 class DroppingProxy:
     def __init__(self, lands: bool, on_drop: Callable[[], object] = lambda: None) -> None:
         url = urlsplit(os.environ.get("LAKELOG_S3_ENDPOINT", "http://localhost:9000"))
-        self.upstream = (url.hostname or "localhost", url.port or 80)
+        self.upstream = (url.hostname or "localhost", url.port or (443 if url.scheme == "https" else 80))
         self.lands, self.on_drop = lands, on_drop
         self.dropped = 0
         self._armed = threading.Lock()
         self.server = socket.create_server(("127.0.0.1", 0))
         self.endpoint = f"http://127.0.0.1:{self.server.getsockname()[1]}"
         threading.Thread(target=self._accept, daemon=True).start()
+
+    def __enter__(self) -> "DroppingProxy":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.server.close()
 
     def _accept(self) -> None:
         while True:
@@ -110,7 +119,7 @@ class DroppingProxy:
         self.on_drop()
 
     def _relay(self, client: socket.socket) -> None:
-        with client, socket.create_connection(self.upstream) as up:
+        with contextlib.suppress(OSError), client, socket.create_connection(self.upstream) as up:
             hit = False
             while True:
                 for sock in select.select([client, up], [], [])[0]:
@@ -150,9 +159,18 @@ def start_writer(store: ObjectStore, action: str, part: str | None = None, when:
     return subprocess.Popen(argv, cwd=REPO, stderr=subprocess.PIPE, text=True)
 
 
+def reap(writer: Any) -> None:
+    writer.kill()
+    writer.wait()
+    writer.stderr.close()
+
+
 def killed(store: ObjectStore, action: str, part: str, when: When) -> None:
     writer = start_writer(store, action, part, when)
-    _, stderr = writer.communicate(timeout=90)
+    try:
+        _, stderr = writer.communicate(timeout=90)
+    finally:
+        reap(writer)
     assert writer.returncode == KILLED, f"writer exited {writer.returncode}, not by SIGKILL:\n{stderr}"
 
 

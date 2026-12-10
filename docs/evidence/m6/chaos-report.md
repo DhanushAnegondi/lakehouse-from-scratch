@@ -18,7 +18,11 @@ Every scenario ends with the model checker over the final log: `oracle.verify` (
 Run on a scratch copy of `src/` and `tests/`, never on the working tree. Baseline on the copy: 29 passed.
 **10 of 10 mutants killed** (pytest exit 1): M1a link to replace, M1b no `If-None-Match`, M2 vacuum ignores retention, M3 no delete-delete
 check, M4 pointer before checkpoint, M5 raw clock, M6 txn never found, M7 own write not recognised, M8 the `Fault` wrapper never fires,
-M9 the proxy never drops. M8 and M9 show that a fault that does not fire fails the scenario instead of passing it.
+M9 the proxy never drops. `mutants.txt` ran M8 on a narrower `-k` (no `mode_1`) and mode 7a survived it, because it passed with a
+fault that never fired. `Fault` now counts `fired`, and mode 1 and mode 7a assert it (7a also the two GETs of the v2 key). Re-run in
+`fix-neon-mutants.txt` over all modes: M8 fails 20 of 29, including mode 1 and mode 7a on both stores. The 9 that pass use no
+in-process `Fault` hit: mode 5 (4), the two MinIO proxy tests for modes 6 and 7 (3), and the `local-mid` cases of modes 4 and 6 (2),
+which fault `os.link`/`os.replace` in the writer subprocess. M9 shows the proxy tests fail when the proxy never drops.
 
 ## Fault helpers (`tests/chaos/faults.py`)
 - `Fault`: store wrapper that runs one action before or after the first put whose key matches, records every claim and its outcome,

@@ -1,0 +1,19 @@
+commit latency [local]       median_ms=4.601  p95_ms=7.146  p99_ms=7.303  put_commit_median=2.676  put_data_median=1.608  result=n/a
+snapshot load [local]        commits=300  ckpt_median_ms=6.553  ckpt_gets=34  replay_median_ms=22.585  replay_gets=303  result=n/a
+checkpoint [local] 100 no_pr median_ms=12.329  load_median_ms=7.851  put_median_ms=4.478  bytes=10363
+checkpoint [local] 100 prior median_ms=8.101  load_median_ms=4.407  put_median_ms=3.694  bytes=10364
+checkpoint [local] 300 no_pr median_ms=29.584  load_median_ms=22.166  put_median_ms=7.418  bytes=15133
+checkpoint [local] 300 prior median_ms=11.417  load_median_ms=6.635  put_median_ms=4.782  bytes=15132
+wrote /home/user/Downloads/DE_Projects/lakehouse-from-scratch/bench/results-quick.json (quick=True)
+
+$ uv run python bench/run.py --quick --stores s3 --out <scratch>
+commit latency [s3]          median_ms=13.367  p95_ms=16.598  p99_ms=17.478  put_commit_median=3.827  put_data_median=3.687  result=pass
+snapshot load [s3]           commits=300  ckpt_median_ms=68.487  ckpt_gets=34  replay_median_ms=569.81  replay_gets=303  result=n/a
+checkpoint [s3] 100 no_pr    median_ms=208.135  load_median_ms=199.167  put_median_ms=8.967  bytes=10361
+checkpoint [s3] 100 prior    median_ms=120.0  load_median_ms=109.774  put_median_ms=10.226  bytes=10364
+checkpoint [s3] 300 no_pr    median_ms=601.467  load_median_ms=593.05  put_median_ms=8.417  bytes=15131
+checkpoint [s3] 300 prior    median_ms=124.869  load_median_ms=111.496  put_median_ms=13.373  bytes=15133
+conflicts [s3] W=1           attempts_per_commit=1.0  conflict_rate=0.0  retries_p99=0  commits_per_s=70.22  attempts_max=1  result=pass
+conflicts [s3] W=2           attempts_per_commit=1.167  conflict_rate=0.1429  retries_p99=1  commits_per_s=64.69  attempts_max=2  result=pass
+conflicts [s3] W=4           attempts_per_commit=1.583  conflict_rate=0.3684  retries_p99=1  commits_per_s=41.16  attempts_max=2  result=pass
+wrote /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/q-s3.json (quick=True)
