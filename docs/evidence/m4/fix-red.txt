@@ -1,0 +1,19 @@
+# M4 verify fix RED: deeply nested stats JSON must count as absent (design 04 section 2)
+# branch m4-schema-stats, base 709eda0 + uncommitted test; 2026-12-10T10:07:08Z
+
+$ uv run pytest -q --tb=line -k deep tests/unit/test_stats.py
+/usr/lib/python3.12/json/decoder.py:353: RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+E   RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+/usr/lib/python3.12/json/decoder.py:353: RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+E   RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+/usr/lib/python3.12/json/decoder.py:353: RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+E   RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+/usr/lib/python3.12/json/decoder.py:353: RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+=========================== short test summary info ============================
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter0-deep]
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter1-deep]
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter2-deep]
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter3-deep]
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter4-deep]
+FAILED tests/unit/test_stats.py::test_missing_or_unparsable_stats_may_match_every_term[filter5-deep]
+6 failed, 124 deselected in 0.29s

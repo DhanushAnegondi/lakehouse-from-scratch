@@ -321,7 +321,9 @@ ANY_TERM: list[Filter] = [
 
 
 @pytest.mark.parametrize(
-    "stats", [None, "not json", '{"num_records":', "[]"], ids=["none", "text", "cut", "list"]
+    "stats",
+    [None, "not json", '{"num_records":', "[]", "[" * 200_000],
+    ids=["none", "text", "cut", "list", "deep"],
 )
 @pytest.mark.parametrize("filter", ANY_TERM)
 def test_missing_or_unparsable_stats_may_match_every_term(stats: str | None, filter: Filter) -> None:

@@ -150,6 +150,6 @@ def may_match(stats: str | None, terms: tuple[Term, ...]) -> bool:
     """False only when one term proves no row of the file matches; absent or malformed stats may match."""
     try:
         parsed = json.loads(stats) if stats is not None else None
-    except ValueError:
+    except (RecursionError, ValueError):
         return True
     return not isinstance(parsed, dict) or not any(_rules_out(t, parsed) for t in terms)
