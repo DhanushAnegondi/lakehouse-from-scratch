@@ -94,8 +94,7 @@ def draw_filter(draw: st.DrawFn, data: pa.Table) -> Filter:
         from_data = draw(st.booleans())
         edges = st.sampled_from([present[0], present[-1]]) if present else VALUES[kind]
         value = edges | st.sampled_from(present) if present and from_data else VALUES[kind]
-        ops = ["==", "!=", "in", "is_null"] + ([] if kind == "bool" else ["<", "<=", ">", ">="])
-        op = draw(st.sampled_from(ops))
+        op = draw(st.sampled_from(["==", "!=", "in", "is_null", "<", "<=", ">", ">="]))
         if op == "is_null":
             terms.append((path, op, None))
         elif op == "in":

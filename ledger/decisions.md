@@ -17,7 +17,7 @@ Source: docs/design/04-schema-stats.md (approved after one Fable review, PLAN se
 - `add_column(name, type)`: nullable only, with ids from next_field_id. `rename_column(path, new)` keeps the id, and the first rename also
   commits `Protocol(1, 2)`, so pre-M4 writers that would write by name stop. `check_evolution` refuses unsafe changes before the claim
   (L-008). Old files are projected by `PARQUET:field_id`.
-- Stats: JSON keyed by leaf field id (num_records, min, max, null_count) for the first 32 leaves. A string keeps the first 32 code points;
+- Stats: JSON keyed by leaf field id (num_records, min, max, null_count) for every leaf (the design review cut the 32-leaf cap). A string keeps the first 32 code points;
   its max is incremented, or omitted when it cannot be. Stats that are absent, unparsable or hostile count as "may match".
 - Filter: a list of (column, op, value) terms joined by AND. Pruning is conservative and rows are filtered exactly afterwards.
   `delete_where` takes the same filter, so its read_files and read_predicate shrink to the surviving files. This changes the

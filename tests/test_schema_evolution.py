@@ -180,19 +180,48 @@ def test_an_old_file_of_three_row_groups_reads_an_added_column_as_null() -> None
     assert table.scan().to_pylist() == [{"a": "p", "b": None}, {"a": "q", "b": None}, {"a": None, "b": None}]
 
 
-UNREADABLE: dict[str, pa.Table] = {
-    "column-without-field-id": pa.table({"a": pa.array(["p"], pa.string())}),
-    "id-not-in-schema": pa.Table.from_pylist(
-        [{"a": "p", "z": 1}], schema=schema_to_arrow((*A_ONLY, f(9, "z", "int64")))
+def ided(name: str, type: pa.DataType, id: bytes) -> pa.Field:
+    return pa.field(name, type, metadata={b"PARQUET:field_id": id})
+
+
+A = pa.schema([("a", pa.string())])
+UNREADABLE: dict[str, tuple[pa.Schema, pa.Table]] = {
+    "column-without-field-id": (A, pa.table({"a": pa.array(["p"], pa.string())})),
+    "id-not-in-schema": (
+        A,
+        pa.Table.from_pylist([{"a": "p", "z": 1}], schema=schema_to_arrow((*A_ONLY, f(9, "z", "int64")))),
     ),
-    "same-id-other-type": pa.Table.from_pylist([{"a": 1}], schema=schema_to_arrow((f(1, "a", "int64"),))),
+    "same-id-other-type": (
+        A,
+        pa.Table.from_pylist([{"a": 1}], schema=schema_to_arrow((f(1, "a", "int64"),))),
+    ),
+    "non-integer-field-id": (A, pa.table([["p"]], schema=pa.schema([ided("a", pa.string(), b"x")]))),
+    "duplicate-field-id": (
+        A,
+        pa.table(
+            [["p"], ["q"]], schema=pa.schema([ided("a", pa.string(), b"1"), ided("b", pa.string(), b"1")])
+        ),
+    ),
+    "missing-non-nullable-column": (
+        pa.schema([pa.field("a", pa.string(), nullable=False), ("b", pa.string())]),
+        pa.table([["q"]], schema=pa.schema([ided("b", pa.string(), b"2")])),
+    ),
+    "missing-child-of-a-struct": (
+        pa.schema([("s", pa.struct([("x", pa.string()), ("y", pa.string())]))]),
+        pa.table(
+            [pa.array([{"x": "p"}])],
+            schema=pa.schema([ided("s", pa.struct([ided("x", pa.string(), b"2")]), b"1")]),
+        ),
+    ),
 }
 
 
-@pytest.mark.parametrize("data", UNREADABLE.values(), ids=UNREADABLE.keys())
-def test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table(data: pa.Table) -> None:
+@pytest.mark.parametrize(("schema", "data"), UNREADABLE.values(), ids=UNREADABLE.keys())
+def test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table(
+    schema: pa.Schema, data: pa.Table
+) -> None:
     store = MemoryStore()
-    table = Table.create(store, "t", pa.schema([("a", pa.string())]))
+    table = Table.create(store, "t", schema)
     hand_file(store, table, data)
     with pytest.raises(CorruptTable):
         table.scan()

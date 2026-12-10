@@ -39,7 +39,9 @@ def _leaf(path: Any, schema: tuple[Field, ...]) -> tuple[int, Primitive]:
 def _fits(value: Any, kind: Primitive) -> bool:
     if kind == "int64":
         return type(value) is int and MIN64 <= value <= MAX64
-    return type(value) is {"string": str, "bool": bool}[kind]
+    if kind == "string":  # a lone surrogate has no UTF-8 form, so Arrow could not compare it
+        return type(value) is str and not any("\ud800" <= c <= "\udfff" for c in value)
+    return type(value) is bool
 
 
 def resolve(filter: Filter, schema: tuple[Field, ...]) -> tuple[Term, ...]:
@@ -52,7 +54,11 @@ def resolve(filter: Filter, schema: tuple[Field, ...]) -> tuple[Term, ...]:
         path, op, value = term
         id, kind = _leaf(path, schema)
         if op == "in":
-            ok = isinstance(value, Sequence) and not isinstance(value, str) and len(value) > 0
+            ok = (
+                isinstance(value, Sequence)
+                and not isinstance(value, str | bytes | bytearray)
+                and len(value) > 0
+            )
             value = tuple(value) if ok else ()
             ok = ok and all(_fits(v, kind) for v in value)
         else:

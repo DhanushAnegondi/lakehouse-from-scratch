@@ -83,11 +83,11 @@ def two_appends_and_a_delete() -> tuple[History, list[Op]]:
     return h, [append("a", 1, "a1", "a2"), append("b", 2, "b1", "b2"), delete(3, 1)]
 
 
-def delete_over_a_later_append(isolation: Isolation) -> tuple[History, list[Op]]:
+def delete_over_a_later_append(isolation: Isolation, later_bucket: int = 1) -> tuple[History, list[Op]]:
     h = History()
     fa = h.file("fa", ("a1", 0), ("a2", 1))
     h.commit("append", fa)
-    h.commit("append", h.file("fc", ("c1", 1)))
+    h.commit("append", h.file("fc", ("c1", later_bucket)))
     h.commit("delete", Remove(fa.path), h.file("fa2", ("a1", 0)), read_version=1)
     return h, [append("a", 1, "a1", "a2"), append("c", 2, "c1"), delete(3, 1, isolation)]
 
@@ -181,6 +181,11 @@ def test_o6_a_serializable_delete_committed_over_a_later_append_fails() -> None:
     h, journal = delete_over_a_later_append("serializable")
     with pytest.raises(AssertionError, match="O6"):
         verify(h.seen(), journal)
+
+
+def test_a_serializable_delete_rebased_over_a_later_append_its_filter_does_not_match_passes() -> None:
+    h, journal = delete_over_a_later_append("serializable", later_bucket=2)
+    verify(h.seen(), journal)
 
 
 def test_o6_a_delete_without_a_read_version_fails() -> None:

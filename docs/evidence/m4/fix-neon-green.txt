@@ -1,0 +1,13 @@
+# make check (tail)
+tests/unit/test_stats.py ............................................... [ 90%]
+================ 948 passed, 40 deselected in 218.02s (0:03:38) ================
+
+# make up && make it && make down (tail)
+================ 34 passed, 954 deselected in 112.03s (0:01:52) ================
+docker compose down -v
+ Container lakehouse-from-scratch-minio-1 Stopping 
+ Container lakehouse-from-scratch-minio-1 Stopped 
+ Container lakehouse-from-scratch-minio-1 Removing 
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 

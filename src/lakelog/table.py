@@ -276,26 +276,37 @@ def _renamed(fields: Primitive | tuple[Field, ...], path: list[str], new_name: s
 
 
 def _field_id(f: pa.Field) -> int:
-    if f.metadata is None or b"PARQUET:field_id" not in f.metadata:
-        raise CorruptTable(f"column {f.name!r} has no PARQUET:field_id")
-    return int(f.metadata[b"PARQUET:field_id"])
+    raw = (f.metadata or {}).get(b"PARQUET:field_id", b"")
+    if not raw.isdigit():
+        raise CorruptTable(f"column {f.name!r} has no integer PARQUET:field_id ({raw!r})")
+    return int(raw)
 
 
 def _project(
-    arrays: Sequence[pa.Array], fields: Iterable[pa.Field], targets: Iterable[pa.Field], n: int
+    arrays: Sequence[pa.Array],
+    fields: Iterable[pa.Field],
+    targets: Iterable[pa.Field],
+    n: int,
+    top: bool = True,
 ) -> list[pa.Array]:
     found = {_field_id(f): (f, a) for f, a in zip(fields, arrays, strict=True)}
+    if len(found) < len(arrays):
+        raise CorruptTable("two columns share a field id")
     by_id = {_field_id(t): t for t in targets}
     if extra := found.keys() - by_id.keys():
         raise CorruptTable(f"field ids {sorted(extra)} are not in the table schema")
     projected = []
     for id, target in by_id.items():
         if id not in found:
+            if not (top and target.nullable):  # only a top-level nullable column is ever added (04 section 1)
+                raise CorruptTable(f"field id {id} ({target.name!r}) is missing from the file")
             projected.append(pa.nulls(n, target.type))
             continue
         f, a = found[id]
         if pa.types.is_struct(f.type) and pa.types.is_struct(target.type):
-            children = _project([a.field(i) for i in range(a.type.num_fields)], f.type, target.type, n)
+            children = _project(
+                [a.field(i) for i in range(a.type.num_fields)], f.type, target.type, n, top=False
+            )
             projected.append(pa.StructArray.from_arrays(children, fields=list(target.type), mask=a.is_null()))
         elif f.type == target.type:
             projected.append(a)
