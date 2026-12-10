@@ -1,0 +1,18 @@
+leaves 19 ids {'meta.id': 2, 'meta.dt': 3, 'meta.offset': 4, 'meta.partition': 5, 'id': 6, 'type': 7, 'namespace': 8, 'title': 9, 'wiki': 10, 'bot': 11, 'minor': 12, 'length.old': 14, 'length.new': 15, 'revision.old': 17, 'revision.new': 18, 'timestamp': 19, 'server_name': 20, 'user_hash': 21, '_cursor': 22}
+stats bytes per Add, 3-row files: p50 871.0 max 1014
+stats bytes, one 300-row file: 945
+bytes per column (300-row file): [('title', 130), ('_cursor', 93), ('meta.id', 84), ('meta.dt', 68), ('server_name', 60), ('user_hash', 47)]
+stats bytes without _cursor,title,meta.id,user_hash: 591
+field_id meta.dt back: {b'PARQUET:field_id': b'3'}
+meta.dt >= p97       files read   3/100 skipped 97%  rows   9 oracle   9 equal True
+meta.dt < p3         files read   3/100 skipped 97%  rows   9 oracle   9 equal True
+wiki == enwiki       files read  65/100 skipped 35%  rows  33 oracle  33 equal True
+length.new > 5000    files read  58/100 skipped 42%  rows  72 oracle  72 equal True
+minor is_null        files read  93/100 skipped 7%  rows 185 oracle 185 equal True
+title == long        files read  64/100 skipped 36%  rows   1 oracle   1 equal True
+10k adds stats=None: checkpoint 197,704 B; encode p50 24.3 max 65.7 ms; decode p50 80.2 max 96.8 ms
+10k adds stats=3row: checkpoint 224,054 B; encode p50 36.2 max 73.0 ms; decode p50 100.4 max 163.4 ms
+   may_match over 10k files: p50 124.7 max 139.7 ms
+10k adds stats=300row: checkpoint 202,006 B; encode p50 28.3 max 76.4 ms; decode p50 79.2 max 98.4 ms
+   may_match over 10k files: p50 124.2 max 130.8 ms
+file_stats on 300 rows: p50 0.65 max 1.15 ms

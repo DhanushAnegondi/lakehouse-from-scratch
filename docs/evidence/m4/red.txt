@@ -1,0 +1,260 @@
+# M4 RED (T40-T41 tests written before the code)
+# branch m4-schema-stats, base 3ad8d1e + uncommitted tests; 2026-12-10T09:19:23Z
+# Python 3.12.3 | pytest 9.2.0 | pyarrow 26.0.1 | duckdb 2.0.1 | hypothesis 6.170.35
+# Expectations are hand-derived from docs/design/04-schema-stats.md and from the fixture read as plain JSON, never from lakelog output.
+
+## 1. New and migrated test files on today's code, as make test runs them, collection errors kept going
+$ uv run pytest --continue-on-collection-errors -q --tb=line -rfE tests/unit/test_stats.py tests/unit/test_schema.py tests/test_schema_evolution.py tests/test_pruning.py tests/property/test_stats_property.py tests/test_delete_where.py tests/test_checkpoint_equivalence.py tests/test_checkpoint_write.py tests/test_table.py tests/test_commit.py tests/property/test_rival_injection.py
+.....FEEEEEEEE.EEE.F.................................................... [ 87%]
+.........F                                                               [100%]
+==================================== ERRORS ====================================
+__________________ ERROR collecting tests/unit/test_stats.py ___________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_stats.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_stats.py:9: in <module>
+    from lakelog.stats import PREFIX, Filter, _upper, expression, file_stats, may_match, resolve
+E   ModuleNotFoundError: No module named 'lakelog.stats'
+_______________ ERROR collecting tests/test_schema_evolution.py ________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_schema_evolution.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_schema_evolution.py:8: in <module>
+    from lakelog.actions import Add, Field, Metadata, Protocol, Version, check_evolution, schema_to_arrow
+E   ImportError: cannot import name 'check_evolution' from 'lakelog.actions' (/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/actions.py)
+____________________ ERROR collecting tests/test_pruning.py ____________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_pruning.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_pruning.py:13: in <module>
+    from lakelog.stats import Filter
+E   ModuleNotFoundError: No module named 'lakelog.stats'
+____________ ERROR collecting tests/property/test_stats_property.py ____________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_stats_property.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/property/test_stats_property.py:11: in <module>
+    from lakelog.stats import Filter, file_stats, may_match, resolve
+E   ModuleNotFoundError: No module named 'lakelog.stats'
+_________________ ERROR collecting tests/test_delete_where.py __________________
+ImportError while importing test module '/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_delete_where.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_delete_where.py:8: in <module>
+    from lakelog.stats import Filter
+E   ModuleNotFoundError: No module named 'lakelog.stats'
+_ ERROR at setup of test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_writers _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[140] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[139] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[165] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[185] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[224] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_a_reader_two_commit_fails_the_latest_on_both_paths_and_leaves_older_versions_equal _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[add-swapped-for-another-path] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[tombstone-removed-ms-plus-one] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[stale-txn-cursor] _
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+=================================== FAILURES ===================================
+E   TypeError: schema_from_arrow() got an unexpected keyword argument 'first'
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_schema.py:70: TypeError: schema_from_arrow() got an unexpected keyword argument 'first'
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+pyarrow/error.pxi:92: pyarrow.lib.ArrowTypeError: Expected bytes, got a 'int' object
+E   pyarrow.lib.ArrowTypeError: Expected bytes, got a 'tuple' object
+    Failing explicit example: test_commit_against_injected_rivals_keeps_every_invariant(
+        ours=[('append',), ('delete', (0,), 'write_serializable')],
+        rivals=[[], [('delete', (0, 1, 2, 3), 'write_serializable')]],
+    )
+pyarrow/error.pxi:92: pyarrow.lib.ArrowTypeError: Expected bytes, got a 'tuple' object
+=========================== short test summary info ============================
+FAILED tests/unit/test_schema.py::test_schema_from_arrow_numbers_from_first_depth_first_for_an_added_column
+FAILED tests/test_checkpoint_write.py::test_a_delete_or_a_txn_append_landing_on_a_multiple_also_checkpoints
+FAILED tests/property/test_rival_injection.py::test_commit_against_injected_rivals_keeps_every_invariant
+ERROR tests/unit/test_stats.py
+ERROR tests/test_schema_evolution.py
+ERROR tests/test_pruning.py
+ERROR tests/property/test_stats_property.py
+ERROR tests/test_delete_where.py
+ERROR tests/test_checkpoint_equivalence.py::test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_writers
+ERROR tests/test_checkpoint_equivalence.py::test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[140]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[139]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[165]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[185]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[224]
+ERROR tests/test_checkpoint_equivalence.py::test_a_reader_two_commit_fails_the_latest_on_both_paths_and_leaves_older_versions_equal
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[add-swapped-for-another-path]
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[tombstone-removed-ms-plus-one]
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[stale-txn-cursor]
+3 failed, 68 passed, 16 errors in 2.42s
+
+## 2. MinIO integration (make up), one pruned scan
+$ uv run pytest -q --tb=line -m integration tests/integration/test_minio_pruning.py
+F                                                                        [100%]
+=================================== FAILURES ===================================
+E   TypeError: Table.scan() got an unexpected keyword argument 'filter'
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/integration/test_minio_pruning.py:29: TypeError: Table.scan() got an unexpected keyword argument 'filter'
+=========================== short test summary info ============================
+FAILED tests/integration/test_minio_pruning.py::test_a_clustered_predicate_on_minio_reads_one_of_ten_files_and_returns_the_matching_rows
+1 failed in 0.81s
+
+## 3. mypy --strict over src and tests: every error is the missing M4 API
+$ uv run mypy
+tests/unit/test_schema.py:70: error: Unexpected keyword argument "first" for "schema_from_arrow"  [call-arg]
+tests/unit/test_schema.py:70: note: "schema_from_arrow" defined in "lakelog.actions"
+tests/test_schema_evolution.py:8: error: Module "lakelog.actions" has no attribute "check_evolution"  [attr-defined]
+tests/test_schema_evolution.py:41: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:61: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:73: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:93: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:95: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:114: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_schema_evolution.py:114: note: "scan" defined in "lakelog.table"
+tests/test_schema_evolution.py:119: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:131: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:137: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:138: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:153: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:179: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:203: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:215: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:226: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:254: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:276: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:384: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:391: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:401: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/test_schema_evolution.py:410: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:419: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_schema_evolution.py:421: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_pruning.py:13: error: Cannot find implementation or library stub for module named "lakelog.stats"  [import-not-found]
+tests/test_pruning.py:85: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:85: note: "scan" defined in "lakelog.table"
+tests/test_pruning.py:117: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:117: note: "scan" defined in "lakelog.table"
+tests/test_pruning.py:134: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:134: note: "scan" defined in "lakelog.table"
+tests/test_pruning.py:208: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:208: note: "scan" defined in "lakelog.table"
+tests/test_pruning.py:215: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_pruning.py:219: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:219: note: "scan" defined in "lakelog.table"
+tests/test_pruning.py:221: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/test_pruning.py:221: note: "scan" defined in "lakelog.table"
+tests/test_delete_where.py:8: error: Cannot find implementation or library stub for module named "lakelog.stats"  [import-not-found]
+tests/test_checkpoint_equivalence.py:66: error: "Table" has no attribute "add_column"  [attr-defined]
+tests/test_checkpoint_equivalence.py:69: error: "Table" has no attribute "rename_column"  [attr-defined]
+tests/integration/test_minio_pruning.py:29: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/integration/test_minio_pruning.py:29: note: "scan" defined in "lakelog.table"
+tests/unit/test_stats.py:9: error: Cannot find implementation or library stub for module named "lakelog.stats"  [import-not-found]
+tests/property/test_stats_property.py:11: error: Cannot find implementation or library stub for module named "lakelog.stats"  [import-not-found]
+tests/property/test_stats_property.py:11: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+tests/property/test_stats_property.py:161: error: Unexpected keyword argument "filter" for "scan" of "Table"  [call-arg]
+tests/property/test_stats_property.py:161: note: "scan" defined in "lakelog.table"
+Found 40 errors in 8 files (checked 56 source files)
+
+## 4. ruff over tests
+$ uv run ruff check tests && uv run ruff format --check tests
+All checks passed!
+46 files already formatted
+
+## 5. The untouched rest of the unit tier stays green
+# test_threads_racing_appends_and_deletes_keep_every_invariant (memory, local) runs tests/chaos/harness.py, whose delete moved to the Filter form, so it is RED with the migrated files: ArrowTypeError "Expected bytes, got a 'tuple' object" from today's delete_where
+$ uv run pytest -q --ignore=tests/unit/test_stats.py --ignore=tests/unit/test_schema.py --ignore=tests/test_schema_evolution.py --ignore=tests/test_pruning.py --ignore=tests/property/test_stats_property.py --ignore=tests/test_delete_where.py --ignore=tests/test_checkpoint_equivalence.py --ignore=tests/test_checkpoint_write.py --ignore=tests/test_table.py --ignore=tests/test_commit.py --ignore=tests/property/test_rival_injection.py --deselect tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant
+596 passed, 42 deselected in 78.57s (0:01:18)
+
+## 6. Satisfiability: the same tests on a throwaway prototype of the design (session scratchpad, not committed, not for the builder)
+# proto = today's src/ + stats.py (~150 lines) + the table/actions/commit edits of design section 6; this repo's venv
+$ PYTHONPATH=proto/src:proto python -m pytest -q tests
+931 passed, 40 deselected in 99.43s (0:01:39)
+$ PYTHONPATH=proto/src:proto python -m pytest -q -m integration tests/integration/test_minio_pruning.py
+1 passed in 0.80s
+$ mypy, lines under tests/ only
+tests/: 0 errors
+
+## 7. Mutants on the prototype (design section 4 names M1 and M2; M3-M7 extra). Killed = a test failure. Hypothesis DB cleared each run.
+### M1 _upper truncates without incrementing: invariant 6 property, generated cases only (the two @example rows removed), 5 seeds
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 deselected in 5.77s
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 deselected in 1.02s
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 deselected in 2.66s
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 deselected in 2.09s
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 deselected in 1.11s
+### M1 with the full files
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+FAILED tests/property/test_stats_property.py::test_a_pruned_scan_equals_a_full_scan_filtered_in_arrow_and_skips_no_file_with_a_match
+FAILED tests/unit/test_stats.py::test_file_stats_of_a_hand_built_file_are_exact_per_leaf_id_and_hide_values_under_a_null_parent
+FAILED tests/unit/test_stats.py::test_file_stats_of_a_multi_chunk_table_equal_those_of_one_chunk
+FAILED tests/unit/test_stats.py::test_a_long_string_min_is_its_prefix_and_its_max_is_the_incremented_prefix
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[one-over]
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[d7ff-steps-to-e000]
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[non-bmp-tail]
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[10ffff-tail-drops]
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[10ffff-tail-carries-into-z]
+FAILED tests/unit/test_stats.py::test_upper_bound_of_a_string[two-10ffff-tail-drops]
+FAILED tests/unit/test_stats.py::test_a_truncated_upper_bound_is_above_every_string_sharing_the_prefix
+12 failed, 114 passed in 31.52s
+### M2 _read projects by name
+FAILED tests/test_schema_evolution.py::test_rename_by_id_keeps_old_values_under_new_names_and_time_travel_keeps_old_names
+FAILED tests/test_schema_evolution.py::test_append_after_a_rename_takes_the_new_names_and_refuses_the_old_ones
+FAILED tests/test_schema_evolution.py::test_renaming_a_struct_keeps_its_children_and_values
+FAILED tests/test_schema_evolution.py::test_a_name_freed_by_a_rename_is_reused_by_add_column_under_a_new_id
+FAILED tests/test_schema_evolution.py::test_renaming_a_child_keeps_a_null_parent_null
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[column-without-field-id]
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[id-not-in-schema]
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[same-id-other-type]
+FAILED tests/test_schema_evolution.py::test_delete_after_a_rename_rewrites_the_kept_rows_under_the_current_names
+9 failed, 76 passed in 0.80s
+### M3 delete_where read_files = every live file (the M3 behaviour)
+FAILED tests/test_delete_where.py::test_a_delete_rebases_when_a_rival_removes_a_file_its_stats_pruned
+FAILED tests/test_pruning.py::test_delete_where_rebases_when_a_rival_removes_a_file_it_pruned
+2 failed, 38 passed in 10.88s
+### M4 delete_where read_predicate = lambda _: True
+FAILED tests/test_delete_where.py::test_serializable_delete_rebases_over_an_append_whose_stats_rule_out_a_match
+1 failed, 39 passed in 11.10s
+### M5 leaf stats ignore parent validity (StructArray.field instead of flatten)
+FAILED tests/unit/test_stats.py::test_file_stats_of_a_hand_built_file_are_exact_per_leaf_id_and_hide_values_under_a_null_parent
+FAILED tests/unit/test_stats.py::test_file_stats_of_a_multi_chunk_table_equal_those_of_one_chunk
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+3 failed, 123 passed in 5.72s
+### M6 may_match never skips an all-null leaf
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-eq]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-ne]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-lt]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-ge]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-in]
+5 failed, 119 passed in 0.33s
+### M7 an absent null_count reads as zero for is_null
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[no-null-count-is-null]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[text-null-count]
+FAILED tests/test_pruning.py::test_files_from_before_add_column_are_read_for_score_is_null_and_filtered_for_score_equals
+3 failed, 140 passed in 8.07s

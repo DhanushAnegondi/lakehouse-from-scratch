@@ -1,0 +1,8 @@
+generated 10000 files x 30 rows in 18.8 s
+  checkpoint 197,704 B; encode p50 22.5 max 56.7 ms; decode p50 66.2 max 111.7 ms
+all 19 leaves: stats bytes per Add p50 892 max 1047
+  checkpoint 1,717,059 B; encode p50 77.6 max 102.8 ms; decode p50 89.6 max 111.9 ms
+  may_match meta.dt >= p97 over 10k: kept 300, p50 115.2 max 146.8 ms
+cut 4 long strings: stats bytes per Add p50 591 max 602
+  checkpoint 975,010 B; encode p50 47.6 max 100.3 ms; decode p50 69.6 max 100.4 ms
+  may_match meta.dt >= p97 over 10k: kept 300, p50 88.4 max 98.5 ms

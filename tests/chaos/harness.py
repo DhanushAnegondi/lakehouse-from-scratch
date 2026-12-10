@@ -8,7 +8,6 @@ from pathlib import Path
 
 import boto3
 import pyarrow as pa
-import pyarrow.compute as pc
 from botocore.config import Config
 
 from lakelog.actions import Txn, Version
@@ -76,7 +75,7 @@ def run_deleter(
         chosen = (k,) if rng.random() < 0.5 else tuple(sorted({k, (k + 1) % BUCKETS}))
         for rerun in range(CONFLICT_RERUNS + 1):
             try:
-                version = table.delete_where(pc.field("bucket").isin(chosen), isolation=isolation)
+                version = table.delete_where([("bucket", "in", chosen)], isolation=isolation)
             except Conflict:
                 if rerun < CONFLICT_RERUNS:
                     continue

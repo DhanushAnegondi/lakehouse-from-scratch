@@ -1,0 +1,30 @@
+# M4 pruning (T41 done-when: >= 90% of files skipped on a clustered predicate, zero wrong rows vs DuckDB)
+# 2026-12-10T09:43:05Z, branch m4-schema-stats, LocalStore. Script: docs/evidence/m4/spikes/m4_pruning.py
+# Files read = data-file GETs counted by tests.checkpoints.Requests after a warm snapshot (log GETs excluded).
+# rows / duckdb / arrow: Table.scan(filter=), DuckDB read_parquet(<live files>) WHERE <same SQL>, full scan filtered
+# by the tests' own PyArrow oracle; equal = the three sorted row lists are identical.
+$ PYTHONPATH=. uv run python docs/evidence/m4/spikes/m4_pruning.py
+pyarrow 26.0.1 duckdb 2.0.1
+table: 100 live files, 300 rows; longest title 128 chars; id in (3559097618, 3559097712, 3559097810)
+predicate              files read  skipped  rows duckdb  arrow  equal
+dt-at-least-291             3 of 100     97%     9      9      9  True
+dt-below-9                  3 of 100     97%     9      9      9  True
+wiki-enwiki                65 of 100     35%    33     33     33  True
+length-new-over-5000       58 of 100     42%    72     72     72  True
+minor-is-null              93 of 100      7%   185    185    185  True
+longest-title              64 of 100     36%     1      1      1  True
+id-in-three                62 of 100     38%     3      3      3  True
+type-not-categorize        77 of 100     23%   131    131    131  True
+delete_where meta.dt < dts[9]: version 101, data GETs 3 of 100, = files 0-2: True; rows left 291
+
+## Why these numbers
+- 3 of 100: the table is 300 events sorted by meta.dt, 3 per file, so dts[291:] are exactly files 97-99 and
+  dts[:9] files 0-2. Each file's meta.dt min/max (24-char strings, under PREFIX = 32, so exact) rules out the other 97.
+- The unclustered predicates prune only files whose 3 rows all miss: 35%, 42%, 7%, 36% equal the design spike
+  (04-schema-stats section 4). minor is_null skips 7%: 185 of 300 rows have minor null, so few files have null_count 0.
+- id in (3 ids) reads 62 files: ids are not clustered with meta.dt, so 62 files' [min, max] id ranges contain one of them.
+- type != categorize skips 23%: the files whose 3 rows are all categorize (min == max == "categorize").
+- delete_where reads the same 3 files as the scan and removes them whole (all 9 rows match): 300 - 9 = 291 left.
+
+## MinIO (tests/integration/test_minio_pruning.py, make it): 10 files of 30 rows, meta.dt >= dts[291]
+1 of 10 data GETs (90% skipped), the 9 matching rows: passed (green.txt section 3).

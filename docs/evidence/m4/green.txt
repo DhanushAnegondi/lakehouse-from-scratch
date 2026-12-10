@@ -1,0 +1,57 @@
+# M4 GREEN (T40, T41), branch m4-schema-stats; 2026-12-10T09:43:05Z
+# Python 3.12.3 | pyarrow 26.0.1 | duckdb 2.0.1 | the same files as docs/evidence/m4/red.txt
+
+## 1. The RED files of red.txt section 1 (red there, before T40: 3 failed, 68 passed, 16 errors)
+$ uv run pytest -q -p no:cacheprovider tests/unit/test_stats.py tests/unit/test_schema.py tests/test_schema_evolution.py tests/test_pruning.py tests/property/test_stats_property.py tests/test_delete_where.py tests/test_checkpoint_equivalence.py tests/test_checkpoint_write.py tests/test_table.py tests/test_commit.py tests/property/test_rival_injection.py
+333 passed in 34.33s
+
+## 2. make check (ruff check, ruff format --check, mypy --strict, pytest), tail; rerun after the O6 fix below
+$ make check
+All checks passed!
+72 files already formatted
+Success: no issues found in 57 source files
+tests/test_pruning.py ...................                                [ 36%]
+tests/test_schema_evolution.py ......................................... [ 41%]
+............................................                             [ 46%]
+tests/test_smoke.py .                                                    [ 46%]
+tests/test_table.py ..............................                       [ 49%]
+tests/test_time_travel.py ..............................                 [ 52%]
+tests/unit/test_actions.py ............................................. [ 57%]
+......................................                                   [ 61%]
+tests/unit/test_actions_arrow_safe.py .................                  [ 63%]
+tests/unit/test_actions_defaults.py .........                            [ 64%]
+tests/unit/test_checkpoint_codec.py ...........................          [ 67%]
+tests/unit/test_conflict.py ............................................ [ 71%]
+........................................................................ [ 79%]
+......................                                                   [ 82%]
+tests/unit/test_replay.py .........................                      [ 84%]
+tests/unit/test_s3_store.py ............                                 [ 86%]
+tests/unit/test_schema.py ......                                         [ 86%]
+tests/unit/test_stats.py ............................................... [ 91%]
+........................................................................ [ 99%]
+.....                                                                    [100%]
+
+================ 931 passed, 40 deselected in 173.58s (0:02:53) ================
+
+## 3. make up && make it && make down (MinIO)
+$ make it
+tests/chaos/test_concurrent_writers.py .                                 [  2%]
+tests/contract/test_store_contract.py ............................       [ 85%]
+tests/integration/test_minio_checkpoints.py ..                           [ 91%]
+tests/integration/test_minio_conditional_put.py ..                       [ 97%]
+tests/integration/test_minio_pruning.py .                                [100%]
+
+================ 34 passed, 937 deselected in 109.43s (0:01:49) ================
+
+## 4. Found on the way: the chaos oracle's O6 predates M4 (tests/chaos/oracle.py)
+The first pre-commit make check failed once (Hypothesis found it; the run before had passed):
+FAILED tests/property/test_rival_injection.py::test_commit_against_injected_rivals_keeps_every_invariant
+  O6: serializable delete v4 committed over blind appends after v2
+  ours=[txn_append x3, ('delete', (1,), 'serializable')], rivals=[[append, txn_append], [append]]
+The rival rows were buckets 2 and 3; the delete was bucket 1. O6 forbade a serializable delete from committing over any
+blind append, but the approved design (02 M4 row, 04 section 3) lets it rebase when the appended file's stats rule out its
+filter (tests/test_delete_where.py already asserts that rebase). The code is right; the oracle was stale. O6 now fails when a
+row appended after the delete's read version matches its filter and survives it (the serializability violation itself).
+Check that it still bites: read_predicate -> 'lambda add: False' in table.py:
+  O6: serializable delete v4 committed over rows appended after v1 that its filter matches: ['rival-3-1']  (1 failed; restored)
+After the fix: tests/property/test_rival_injection.py + test_stats_property.py green under --hypothesis-seed 1..5.

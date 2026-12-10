@@ -1,6 +1,5 @@
 from collections.abc import Callable
 
-import pyarrow.compute as pc
 import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
@@ -98,7 +97,7 @@ def perform(table: Table, writer: str, n: int, op: tuple[object, ...], txn_versi
         assert isinstance(chosen, tuple) and isolation in ("write_serializable", "serializable")
         level: Isolation = "serializable" if isolation == "serializable" else "write_serializable"
         try:
-            version = table.delete_where(pc.field("bucket").isin(chosen), isolation=level)
+            version = table.delete_where([("bucket", "in", chosen)], isolation=level)
         except Conflict:
             return Op(writer, "delete", "conflict", buckets=chosen, isolation=level)
         return Op(

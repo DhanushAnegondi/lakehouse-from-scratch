@@ -5,18 +5,26 @@ from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
-from lakelog.actions import Commit, CommitInfo, Metadata, Protocol, Txn, Version, encode_commit
+from lakelog.actions import (
+    Commit,
+    CommitInfo,
+    Metadata,
+    Protocol,
+    Txn,
+    Version,
+    encode_commit,
+    schema_to_arrow,
+)
 from lakelog.commit import Transaction, commit
 from lakelog.errors import CorruptTable, UnsupportedProtocol
 from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.replay import Snapshot
 from lakelog.store import LocalStore, MemoryStore, ObjectStore
 from lakelog.table import Table
-from tests.builders import Clock, put_commit
+from tests.builders import Clock, f, put_commit
 from tests.checkpoints import (
     SCHEMA,
     Rows,
@@ -30,7 +38,7 @@ from tests.checkpoints import (
 
 pytestmark = [pytest.mark.equivalence, pytest.mark.timeout(300)]
 
-TOP = 200 + 20 + 1 + 1
+TOP = 200 + 20 + 1 + 1 + 2
 TXN_CURSORS = {5: None, 20: "", 35: "c35", 50: "c50", 65: "c65", 120: "c120", 150: "c150", 180: "c180"}
 
 
@@ -54,9 +62,16 @@ def build(root: Path) -> None:
             line = json.dumps({"commit_info": info}) + "\n" + json.dumps({"add": add}) + "\n"
             put_commit(store, "t", 170, line.encode())
             wrote()
+        if read.version == 159:
+            assert table.add_column("note", pa.string()) == 160
+            wrote()
+        if read.version == 179:
+            assert table.rename_column("note", "remark") == 180
+            wrote()
 
     for i in range(200):
-        rows = pa.table({"id": [3 * i, 3 * i + 1, 3 * i + 2]}, schema=SCHEMA)
+        current = schema_to_arrow(table.snapshot().metadata.schema)
+        rows = pa.Table.from_pylist([{"id": 3 * i + k} for k in range(3)], schema=current)
         if i in TXN_CURSORS:
             table.append(rows, Txn("ingest", i, TXN_CURSORS[i]))
         else:
@@ -64,9 +79,10 @@ def build(root: Path) -> None:
         wrote()
         if i % 10 == 9:
             j = i - 5
-            ids = pc.field("id")
-            gone = ids == 3 * j + 1 if i // 10 % 2 == 0 else (ids >= 3 * j) & (ids <= 3 * j + 2)
-            table.delete_where(gone)
+            if i // 10 % 2 == 0:
+                table.delete_where([("id", "==", 3 * j + 1)])
+            else:
+                table.delete_where([("id", ">=", 3 * j), ("id", "<=", 3 * j + 2)])
             wrote()
     assert table.snapshot().version == TOP
 
@@ -104,6 +120,9 @@ def test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_
     assert len(top.tombstones) >= 15
     assert reference[170].files.keys() - reference[169].files.keys() == {sorted(reference[169].tombstones)[0]}
     assert reference[150].metadata.next_field_id == reference[149].metadata.next_field_id + 3
+    assert reference[160].metadata.schema == (f(1, "id", "int64"), f(5, "note", "string"))
+    assert reference[TOP].metadata.schema == (f(1, "id", "int64"), f(5, "remark", "string"))
+    assert (reference[179].protocol, reference[TOP].protocol) == (Protocol(1, 1), Protocol(1, 2))
 
 
 def test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it(
@@ -116,17 +135,20 @@ def test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it(
     assert Table.open(store, "t").snapshot() == reference[TOP]
 
 
-def scanned(store: ObjectStore, snap: Snapshot) -> pa.Table:
-    return pa.concat_tables([pq.read_table(pa.BufferReader(store.get(f"t/{p}"))) for p in sorted(snap.files)])
+def scanned_ids(store: ObjectStore, snap: Snapshot) -> pa.Table:
+    files = [pq.read_table(pa.BufferReader(store.get(f"t/{p}")), columns=["id"]) for p in sorted(snap.files)]
+    return pa.concat_tables(files)
 
 
-@pytest.mark.parametrize("version", [140, 139, TOP])
+@pytest.mark.parametrize("version", [140, 139, 165, 185, TOP])
 def test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables(
     built: Path, reference: list[Snapshot], version: int
 ) -> None:
     store = LocalStore(built)
-    assert Table.open(store, "t").scan(Version(version)).equals(scanned(store, reference[version]))
-    assert Table.open(store, "t").scan().equals(scanned(store, reference[TOP]))
+    cold = Table.open(store, "t").scan(Version(version))
+    assert cold.schema == schema_to_arrow(reference[version].metadata.schema)
+    assert cold.select(["id"]).equals(scanned_ids(store, reference[version]))
+    assert Table.open(store, "t").scan().select(["id"]).equals(scanned_ids(store, reference[TOP]))
 
 
 def test_a_reader_two_commit_fails_the_latest_on_both_paths_and_leaves_older_versions_equal(

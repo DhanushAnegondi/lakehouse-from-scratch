@@ -1,0 +1,6 @@
+10000 adds
+from_pylist p50 10.0 max 13.9 ms
+zstd     1,622,865 B  write p50 26.1 max 28.4 ms
+lz4      3,017,867 B  write p50 20.7 max 33.2 ms
+snappy   3,231,956 B  write p50 21.4 max 24.6 ms
+none     9,702,039 B  write p50 10.2 max 25.5 ms

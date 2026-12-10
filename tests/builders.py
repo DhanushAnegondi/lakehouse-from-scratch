@@ -1,3 +1,9 @@
+import json
+from collections.abc import Callable
+from typing import Any
+
+import pyarrow.compute as pc
+
 from lakelog.actions import (
     Action,
     Add,
@@ -104,3 +110,38 @@ class Firehose(MemoryStore):
             put_commit(self, self.root, self.next, commit(1000 + self.next, Add(f"data/fire{self.next}", 1)))
             self.next += 1
         return super().get(key)
+
+
+class ClaimHook(MemoryStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.before_next_claim: Callable[[], object] | None = None
+
+    def put_if_absent(self, key: str, data: bytes) -> None:
+        hook = self.before_next_claim
+        if hook is not None and "/_log/" in key:
+            self.before_next_claim = None
+            hook()
+        super().put_if_absent(key, data)
+
+
+def ordered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(rows, key=lambda r: json.dumps(r, sort_keys=True))
+
+
+def arrow_filter(filter: Any) -> pc.Expression:
+    ops: dict[str, Callable[[pc.Expression, Any], pc.Expression]] = {
+        "==": lambda e, v: e == v,
+        "!=": lambda e, v: e != v,
+        "<": lambda e, v: e < v,
+        "<=": lambda e, v: e <= v,
+        ">": lambda e, v: e > v,
+        ">=": lambda e, v: e >= v,
+        "in": lambda e, v: e.isin(list(v)),
+        "is_null": lambda e, v: e.is_null(),
+    }
+    terms = [ops[op](pc.field(*path.split(".")), value) for path, op, value in filter]
+    expression = terms[0]
+    for term in terms[1:]:
+        expression = expression & term
+    return expression

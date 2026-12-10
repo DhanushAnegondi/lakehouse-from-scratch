@@ -61,3 +61,13 @@ def test_fixture_schema_wire_round_trip_keeps_nested_ids() -> None:
             ]
         },
     }
+
+
+def test_schema_from_arrow_numbers_from_first_depth_first_for_an_added_column() -> None:
+    geo = pa.schema(
+        [("geo", pa.struct([("country", pa.string()), ("city", pa.string())])), ("n", pa.int64())]
+    )
+    assert schema_from_arrow(geo, first=23) == (
+        f(23, "geo", (f(24, "country", "string"), f(25, "city", "string"))),
+        f(26, "n", "int64"),
+    )
