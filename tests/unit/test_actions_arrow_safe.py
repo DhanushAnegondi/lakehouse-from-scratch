@@ -18,6 +18,7 @@ UNSAFE: dict[str, Callable[[], object]] = {
     "txn-cursor-surrogate": lambda: Txn("ingest", 1, LONE),
     "txn-version-2**63": lambda: Txn("ingest", 2**63),
     "commit-info-timestamp-2**63": lambda: CommitInfo(2**63, "append", "c"),
+    "commit-info-timestamp-below-int64": lambda: CommitInfo(-(2**63) - 1, "append", "c"),
 }
 
 
@@ -33,6 +34,7 @@ def test_the_int64_and_unicode_edges_a_checkpoint_can_hold_are_accepted() -> Non
     assert Add("data/é\U0001f600", INT64_MAX, "é").size == INT64_MAX
     assert Txn("é", INT64_MAX, "").cursor == ""
     assert CommitInfo(INT64_MAX, "append", "c").timestamp_ms == INT64_MAX
+    assert CommitInfo(-INT64_MAX - 1, "append", "c").timestamp_ms == -INT64_MAX - 1
 
 
 @pytest.mark.parametrize(

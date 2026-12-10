@@ -91,3 +91,11 @@ def test_commit_on_a_stale_read_rebases_onto_the_rival_and_commits_at_v2() -> No
         "data/rival": Add("data/rival", 1),
         "data/mine": Add("data/mine", 1),
     }
+
+
+def test_a_clock_below_int64_is_refused_before_the_claim() -> None:
+    store = MemoryStore()
+    txn = Transaction(read=None, actions=(Protocol(1, 1), Metadata("t", SMALL_SCHEMA, 2)), operation="create")
+    with pytest.raises(ValueError):
+        commit(store, "t", txn, Clock(-(2**63) - 1000))
+    assert log_keys(store, "t") == []

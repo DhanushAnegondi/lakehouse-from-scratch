@@ -95,7 +95,7 @@ path, not commit order, and does not depend on whether the snapshot came from a 
 | Step | Rule |
 |---|---|
 | Who | (a) `Table._commit`, after `commit()` returns version v with `v > 0 and v % K == 0`, `K = checkpoint.INTERVAL = 10`. It applies to every Table write (`append`, `delete_where`). `commit()` itself does not change. (b) `Table.checkpoint() -> Version`, explicit (operator, M5 `maintain.py`), at the latest version. Bare `commit()` calls (tests, harness) never checkpoint |
-| Snapshot at v | Base = `txn.read` if `v - txn.read.version <= K`, else (a far-behind cache after rebases) the pinned `load_snapshot(store, root, v - 1)` (section 5: ckpt v-K + commit + <= K-1 GETs). Then `catch_up(store, root, base, limit=v - base.version)`: usually **1 GET** (its own commit), never more than K; the last winner gives v's `commit_id`. Either way the key comes from `snap.version`; if it is not v, skip with WARNING. `Table.checkpoint()` uses `snapshot()` plus `read_commit(v)` |
+| Snapshot at v | Base = `txn.read` if `v - txn.read.version <= K`, else (a far-behind cache after rebases) the pinned `load_snapshot(store, root, v - 1)` (section 5: ckpt v-K + commit + <= K-1 GETs). Then `catch_up(store, root, base, limit=v - base.version)`: usually **1 GET** (its own commit), never more than K; the last winner gives v's `commit_id`. Either way the key comes from `snap.version`; if it is not v, skip with WARNING. `Table.checkpoint()` uses `snapshot()` plus `read_commit(v)`. **Identity (verify round 3):** before either PUT, GET commit 0 and compare its `table_id` with the snapshot's; a mismatch means the handle cached the table before an out-of-band reset, so it drops its cache and raises `CorruptTable` (the hook swallows it as `failed`). +1 GET per checkpoint |
 | Parts first | `put(checkpoint_key(v), encode_checkpoint(snap, commit_id))`. **`put` (overwrite), not `put_if_absent`**: the content is a pure function of the immutable commits 0..v, so concurrent writers write equal content, and the last one wins harmlessly. Overwriting also repairs a corrupt or foreign checkpoint N on rewrite. `put_if_absent` would make corruption permanent and buys nothing, since a checkpoint is never a claim |
 | Pointer last | `put("_log/_last_checkpoint", b'{"version":v}')`. That is the whole content. **No size, no hash**: the checkpoint is validated by footer, page CRC, schema, shape, header counts and identity (section 3). A second copy of size or hash could disagree, and would disagree legitimately after an overwrite by another pyarrow version (01-log: "two copies ... can disagree") |
 | Pointer race | Unconditional `put`, no read-before-write. Two checkpointers can finish out of order (v20's pointer lands after v30's), so the pointer **regresses**. Readers never assume the pointer is newest: a long tail re-anchors from a LIST (section 5), so a regressed or frozen pointer costs requests, never freshness |
@@ -131,6 +131,7 @@ latest load above (pre-existing M2 gap, one line).
 | A missing, torn, corrupt or foreign-protocol checkpoint | Next candidate from the LIST, else full replay. **Never fail a read that the log can answer** | WARNING, with key and reason |
 | Checkpoint newer than any commit (log truncated outside lakelog) | The identity GET returns `NotFound` -> invalid | WARNING |
 | Checkpoint from another history (table recreated at the same path, objects copied) | `commit_id` mismatch -> invalid. The next checkpoint at that N overwrites it | WARNING |
+| A long-lived handle outlives a reset (`_log` removed, `Table.create` again): its cache is a mix of both histories | Never persisted: the writer's commit-0 `table_id` check fails, the hook skips and `Table.checkpoint()` raises `CorruptTable`; both drop the cache, so the handle's next read is cold and exact | WARNING `failed` (hook) |
 | Pointer regressed or frozen (crash before the pointer, slow pointer PUT, checkpoints failing for good) | Tail <= `STALE`: used as is, exact. Beyond: re-anchor; still exact. A frozen pointer with no newer checkpoint costs `STALE` + 1 LIST + a tail to m per cold read (slow, exact), and WARNING each time, so an operator sees it | WARNING `pointer_stale` |
 | Tail cut twice (firehose) | Return the cut, an exact committed state >= m | WARNING `tail_cut` |
 | `UnsupportedProtocol` | Only from the log (tail or replay), where it is genuine | n/a |
@@ -167,7 +168,7 @@ regressions for free.
 
 | Per 10k commits, 10k live files | M2 (no checkpoint) | M3 latest read | M3 checkpoint write (every K) |
 |---|---|---|---|
-| Requests | 1 LIST (10 pages on S3) + 10k GETs | open GET v0 + <=13 (section 5) = **<=14**, 0 LIST, quiescent | 1 GET (own commit) + 2 PUTs |
+| Requests | 1 LIST (10 pages on S3) + 10k GETs | open GET v0 + <=13 (section 5) = **<=14**, 0 LIST, quiescent | 2 GETs (own commit, commit 0) + 2 PUTs |
 | LocalStore | **825 ms measured** | **33 ms measured** (checkpoint at 9,991 + 9 tail GETs + 404, excluding pointer and open) | encode 22-39 ms (~100 B stats) + 2 fsync'd puts (~2.3 ms each) *measured* |
 | MinIO, ~100 B stats (M3) | ~65 s *estimate* | ~0.15 s *estimate* | ~30 ms + 3 x 6.5 ms = ~50 ms, **~5 ms per commit = ~25%** of a 19.6 ms commit (02: 51 commits/s): **at** ADR-001's trigger |
 | MinIO, ~800 B stats (M4) | same | 14 x 6.5 ms + 50 ms decode + 1.6 MB transfer = **~0.16 s** *estimate* | encode **53 ms p50, 102 ms max** *measured* + 3 requests + 1.6 MB PUT = ~65-90 ms, **~6.5-9 ms per commit = 32-45%**: **over** the trigger |
@@ -274,6 +275,11 @@ count (after compaction), or the p99 commit latency over 2 s. Then committers st
 as the job's trigger in versions. B is the pre-agreed fallback, not a new decision. **Reversible:** yes. Checkpoints are a cache:
 readers validate them and fall back to the log, so who writes them, K, and even the file format can change without migration
 (an old reader treats a new schema as invalid and replays). **Status:** accepted with this design.
+
+**Measured (M3, verify round 3, [perf.txt](../evidence/m3/perf.txt)).** On MinIO, the production-shaped store, the hook costs
+~18-23% (mean append +17.7%, per checkpoint +72.6 ms p50 at 9,999 live files = ~23% amortized): under the 25% reverse
+trigger. LocalStore is over it (+34.5% mean) because fsync dominates there, and it is the dev store. T62 re-measures on a
+quiet machine (load average was 8-24).
 
 ## 11. Review log
 

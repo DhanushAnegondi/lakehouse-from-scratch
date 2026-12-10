@@ -45,9 +45,7 @@ def new_data_path() -> str:
 
 
 def list_versions(store: ObjectStore, root: str) -> list[Version]:
-    prefix = f"{root}/_log/"
-    names = (o.key.removeprefix(prefix) for o in store.list(prefix))
-    return [Version(int(name[:20])) for name in names if COMMIT_NAME.fullmatch(name)]
+    return _listing(store, root)[0]
 
 
 def read_commit(store: ObjectStore, root: str, version: Version) -> Commit:
@@ -170,7 +168,7 @@ def _latest(store: ObjectStore, root: str) -> Snapshot:
         snap = _replay_to(store, root, base, top)
     except NotFound as e:
         raise CorruptTable(f"{e} is missing below the listed {top}") from None
-    snap, winners = catch_up(store, root, snap, limit=CUT)
+    snap, winners = catch_up(store, root, snap)
     if len(winners) == CUT:
         warn(root, snap.version, "tail_cut", f"writers outran the reader; returning {snap.version} >= {top}")
     return snap

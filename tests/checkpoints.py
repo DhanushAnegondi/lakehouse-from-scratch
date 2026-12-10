@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 from collections.abc import Callable
@@ -160,13 +161,17 @@ AS_OF_CHECKPOINT = 7_770  # c1 of the as_of target 7777, which the committer wri
 STATS = '{"numRecords":1,"minValues":{"id":0},"maxValues":{"id":99999},"nullCount":{"id":0},"pad":"xx"}'
 
 
+def ten_k_path(v: int) -> str:  # uuid-length names, so the checkpoint is as big as a real table's
+    return f"data/{hashlib.md5(str(v).encode()).hexdigest()}.parquet"
+
+
 def ten_k_commit(v: int) -> Commit:
     info = CommitInfo(1000 + 2 * v, "create" if v == 0 else "append", f"c{v}")
     if v == 0:
         return Commit(info, (Protocol(1, 1), Metadata("t", (Field(1, "id", "int64", True),), 2)))
-    actions: list[Add | Remove | Txn] = [Add(f"data/{v:05d}.parquet", 1000 + v, STATS)]
+    actions: list[Add | Remove | Txn] = [Add(ten_k_path(v), 1000 + v, STATS)]
     if v % 100 == 0:
-        actions.append(Remove(f"data/{v - 50:05d}.parquet"))
+        actions.append(Remove(ten_k_path(v - 50)))
     if v % 7 == 0:
         actions.append(Txn("ingest", v, f"cursor-{v}"))
     return Commit(info, tuple(actions))

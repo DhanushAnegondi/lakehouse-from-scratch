@@ -1,0 +1,44 @@
+# M3 fix round 3: RED at 7a56e79 src with the new tests
+$ uv run pytest -q --tb=line tests/test_checkpoint_read.py tests/test_checkpoint_write.py tests/test_time_travel.py tests/test_commit.py tests/unit/test_actions_arrow_safe.py tests/test_checkpoint_perf.py
+E   AssertionError: assert [('get', 't/_..._checkpoint')] == [('get', 't/_..._checkpoint')]
+tests/test_checkpoint_write.py:144: AssertionError: assert [('get', 't/_..._checkpoint')] == [('get', 't/_..._checkpoint')]
+E   assert [10] == []
+tests/test_checkpoint_write.py:185: assert [10] == []
+E   Failed: DID NOT RAISE CorruptTable
+tests/test_checkpoint_write.py:196: Failed: DID NOT RAISE CorruptTable
+E   AssertionError: assert ['t/_log/0000...24.json', ...] == ['t/_log/0000...23.json', ...]
+tests/test_checkpoint_write.py:300: AssertionError: assert ['t/_log/0000...24.json', ...] == ['t/_log/0000...23.json', ...]
+E   AssertionError: assert [('get', 't/_...4.json'), ...] == []
+tests/test_time_travel.py:93: AssertionError: assert [('get', 't/_...4.json'), ...] == []
+E   Failed: DID NOT RAISE ValueError
+tests/test_commit.py:99: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:29: Failed: DID NOT RAISE ValueError
+FAILED tests/test_checkpoint_write.py::test_an_uncontended_checkpointing_append_reads_only_its_own_commit_and_commit_zero
+FAILED tests/test_checkpoint_write.py::test_a_handle_that_outlived_a_table_reset_never_checkpoints_its_mix_of_two_histories
+FAILED tests/test_checkpoint_write.py::test_an_explicit_checkpoint_from_a_handle_that_outlived_a_table_reset_raises_and_drops_its_cache
+FAILED tests/test_checkpoint_write.py::test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkpoint
+FAILED tests/test_time_travel.py::test_a_pinned_or_as_of_read_of_the_cached_latest_version_returns_the_cache
+FAILED tests/test_commit.py::test_a_clock_below_int64_is_refused_before_the_claim
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[commit-info-timestamp-below-int64]
+7 failed, 130 passed in 15.77s
+
+# Surviving round-3 mutants applied to the 7a56e79 src, run against the new tests (tests/test_checkpoint_read.py); file restored after each
+$ uv run python <scratchpad>/m3-fix-round3/mutants.py
+== anchor-first-candidate-only: KILLED
+FAILED tests/test_checkpoint_read.py::test_an_invalid_newest_listed_checkpoint_falls_back_to_the_next_listed_one
+1 failed, 61 passed in 11.65s
+== pointer-guard-isinstance: KILLED
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[memory-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[memory-pointer-version-negative]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[local-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[local-pointer-version-negative]
+4 failed, 58 passed in 11.01s
+== anchor-range-ignores-floor: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_above_the_cut_and_never_at_or_below_it[none-above-the-cut]
+1 failed, 61 passed in 8.93s
+== anchor-floor-ignored: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_above_the_cut_and_never_at_or_below_it[none-above-the-cut]
+FAILED tests/test_checkpoint_read.py::test_a_frozen_pointer_still_reads_the_exact_latest_with_one_list
+FAILED tests/test_checkpoint_read.py::test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_list
+3 failed, 59 passed in 10.89s

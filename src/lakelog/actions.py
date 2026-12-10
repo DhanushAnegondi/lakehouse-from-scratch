@@ -42,7 +42,7 @@ def _arrow_safe(*texts: str | None, ints: tuple[int, ...] = ()) -> None:
     for text in texts:
         if isinstance(text, str):  # a wrong type is left to write_commit's round trip
             text.encode()  # UnicodeEncodeError (a ValueError) for a lone surrogate
-    if any(isinstance(i, int) and i >= 2**63 for i in ints):
+    if any(isinstance(i, int) and not -(2**63) <= i < 2**63 for i in ints):
         raise ValueError(f"{ints} do not all fit in int64")
 
 

@@ -10,13 +10,14 @@ import pytest
 
 from lakelog.actions import Add, Protocol, Txn, Version
 from lakelog.commit import RetryPolicy, Transaction, commit
-from lakelog.errors import NotFound, UnsupportedProtocol
+from lakelog.errors import CorruptTable, NotFound, UnsupportedProtocol
 from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
 from tests.builders import Clock, Sleeps, log_key, put_commit
 from tests.builders import commit as build_commit
 from tests.checkpoints import (
+    SCHEMA,
     FailsPut,
     Requests,
     batch,
@@ -134,7 +135,7 @@ def test_an_explicit_checkpoint_at_a_non_multiple_moves_the_pointer_there() -> N
     )
 
 
-def test_an_uncontended_checkpointing_append_reads_only_its_own_commit() -> None:
+def test_an_uncontended_checkpointing_append_reads_only_its_own_commit_and_commit_zero() -> None:
     inner = MemoryStore()
     table = grown(inner, 29)
     store = table.store = Requests(inner)
@@ -142,6 +143,7 @@ def test_an_uncontended_checkpointing_append_reads_only_its_own_commit() -> None
     claimed = store.calls.index(("put_if_absent", log_key("t", 30)))
     assert store.calls[claimed + 1 :] == [
         ("get", log_key("t", 30)),
+        ("get", log_key("t", 0)),
         ("put", ckpt_key("t", 30)),
         ("put", pointer_key("t")),
     ]
@@ -162,6 +164,40 @@ def test_an_explicit_checkpoint_raises_when_its_put_fails() -> None:
     grown(inner, 5)
     with pytest.raises(OSError):
         Table.open(FailsPut(inner, ".checkpoint.parquet"), "t").checkpoint()
+
+
+def reset_behind(store: MemoryStore) -> Table:
+    stale = grown(store, 3)
+    for o in store.list("t/_log/"):
+        store.delete(o.key)
+    fresh = Table.create(store, "t", SCHEMA, clock=Clock(2000))
+    for i in range(7):
+        fresh.append(batch(100 + i))
+    return stale
+
+
+def test_a_handle_that_outlived_a_table_reset_never_checkpoints_its_mix_of_two_histories(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = MemoryStore()
+    stale = reset_behind(store)
+    assert [stale.append(batch(200 + i)) for i in range(3)] == [8, 9, 10]
+    assert checkpointed(store) == []
+    assert warnings(caplog) == ["failed"]
+    assert load_snapshot(store, "t") == replayed(store, "t", 10)
+    assert stale.snapshot() == replayed(store, "t", 10)
+
+
+def test_an_explicit_checkpoint_from_a_handle_that_outlived_a_table_reset_raises_and_drops_its_cache() -> (
+    None
+):
+    store = MemoryStore()
+    stale = reset_behind(store)
+    with pytest.raises(CorruptTable):
+        stale.checkpoint()
+    assert checkpointed(store) == []
+    assert stale.checkpoint() == 7
+    assert load_snapshot(store, "t") == replayed(store, "t", 7)
 
 
 def test_rewriting_a_corrupt_checkpoint_repairs_it(caplog: pytest.LogCaptureFixture) -> None:
@@ -261,7 +297,7 @@ def test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkp
     claimed = store.calls.index(("put_if_absent", log_key("t", 30)))
     after = store.calls[claimed + 1 :]
     hook_gets = [key for op, key in after if op == "get"]
-    assert sorted(hook_gets) == sorted([ckpt_key("t", 20), *(log_key("t", v) for v in range(20, 31))])
+    assert sorted(hook_gets) == sorted([ckpt_key("t", 20), *(log_key("t", v) for v in (0, *range(20, 31)))])
     assert not [op for op, _ in after if op == "list"]
     assert checkpointed(inner) == [10, 20, 30]
     counted = Requests(inner)

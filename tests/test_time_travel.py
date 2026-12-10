@@ -7,7 +7,7 @@ from lakelog.errors import CorruptTable, NotFound
 from lakelog.store import LocalStore, MemoryStore, ObjectStore
 from lakelog.table import Table
 from tests.builders import Clock, log_key
-from tests.checkpoints import SCHEMA, batch, grown
+from tests.checkpoints import SCHEMA, Requests, batch, grown
 
 STAMPS = [1000, 5000, 5001, 5002, 6000]
 
@@ -82,3 +82,14 @@ def test_as_of_across_a_hole_below_the_latest_is_corrupt_not_a_wrong_version(sto
         store.delete(log_key("t", v))
     with pytest.raises(CorruptTable):
         table.snapshot(as_of=1003)
+
+
+def test_a_pinned_or_as_of_read_of_the_cached_latest_version_returns_the_cache() -> None:
+    inner = MemoryStore()
+    table = grown(inner, 25)
+    latest = table.snapshot()
+    store = table.store = Requests(inner)
+    assert table.snapshot(Version(25)) == latest
+    assert store.calls == []
+    assert table.snapshot(as_of=latest.timestamp_ms) == latest
+    assert store.calls == [("get", log_key("t", 26))]

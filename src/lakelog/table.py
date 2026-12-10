@@ -27,7 +27,7 @@ from lakelog.actions import (
 from lakelog.checkpoint import INTERVAL
 from lakelog.commit import RetryPolicy, Transaction, check_writable, commit, committed_txn
 from lakelog.conflict import Isolation
-from lakelog.errors import NotFound, SchemaMismatch
+from lakelog.errors import CorruptTable, NotFound, SchemaMismatch
 from lakelog.log import (
     CUT,
     catch_up,
@@ -128,10 +128,12 @@ class Table:
         if as_of is not None:
             version = version_at(self.store, self.path, as_of, self.snapshot())
         if version is not None:
+            if self._latest is not None and self._latest.version == version:
+                return self._latest
             return load_snapshot(self.store, self.path, version)
         latest = None
         if self._latest is not None:
-            latest, winners = catch_up(self.store, self.path, self._latest, limit=CUT)
+            latest, winners = catch_up(self.store, self.path, self._latest)
             latest = None if len(winners) == CUT else latest
         self._latest = latest or load_snapshot(self.store, self.path)
         return self._latest
@@ -139,9 +141,7 @@ class Table:
     def checkpoint(self) -> Version:
         snap = self.snapshot()
         check_writable(snap)
-        write_checkpoint(
-            self.store, self.path, snap, read_commit(self.store, self.path, snap.version).info.commit_id
-        )
+        self._persist(snap, read_commit(self.store, self.path, snap.version).info.commit_id)
         return snap.version
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
@@ -158,7 +158,7 @@ class Table:
 
     def _commit(self, txn: Transaction) -> Version | None:
         version = commit(self.store, self.path, txn, self.clock, self.retry)
-        if version is not None and version > 0 and version % INTERVAL == 0:
+        if version is not None and version % INTERVAL == 0:
             try:
                 self._checkpoint_at(txn, version)
             except Exception as e:  # a durable commit must never turn into a raised error
@@ -171,7 +171,16 @@ class Table:
         if version - base.version > INTERVAL:
             base = load_snapshot(self.store, self.path, Version(version - 1))
         snap, winners = catch_up(self.store, self.path, base, limit=version - base.version)
-        write_checkpoint(self.store, self.path, snap, winners[-1][1].info.commit_id)
+        self._persist(snap, winners[-1][1].info.commit_id)
+
+    def _persist(self, snap: Snapshot, commit_id: str) -> None:
+        table_id = load_snapshot(self.store, self.path, Version(0)).metadata.table_id
+        if table_id != snap.metadata.table_id:  # this handle cached the table before it was recreated
+            self._latest = None
+            raise CorruptTable(
+                f"{self.path} is table {table_id}, but this handle's snapshot is of {snap.metadata.table_id}"
+            )
+        write_checkpoint(self.store, self.path, snap, commit_id)
 
     def _read(self, path: str) -> pa.Table:
         return pq.read_table(pa.BufferReader(self.store.get(data_key(self.path, path))))

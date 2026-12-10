@@ -100,11 +100,6 @@ DAMAGE: dict[str, Callable[[ObjectStore], None]] = {
     "reader-two-protocol": ckpt20(lambda b: doctor(b, reader_two)),
     "checkpoint-deleted": lambda s: s.delete(ckpt_key("t", 20)),
     "newer-than-any-commit": newer_than_the_log,
-    "pointer-torn": lambda s: s.put(pointer_key("t"), b"{"),
-    "pointer-version-true": lambda s: s.put(pointer_key("t"), b'{"version": true}'),
-    "pointer-version-float": lambda s: s.put(pointer_key("t"), b'{"version": 20.0}'),
-    "pointer-version-negative": lambda s: s.put(pointer_key("t"), b'{"version": -1}'),
-    "pointer-not-an-object": lambda s: s.put(pointer_key("t"), b"[20]"),
     "pointer-to-a-missing-checkpoint": lambda s: s.put(pointer_key("t"), b'{"version":30}'),
 }
 
@@ -120,6 +115,44 @@ def test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning(
     for version in (20, 23, 25):
         assert load_snapshot(store, "t", Version(version)) == replayed(store, "t", version)
     assert warnings(caplog)
+
+
+UNPARSABLE = {
+    "pointer-torn": b"{",
+    "pointer-version-true": b'{"version": true}',
+    "pointer-version-float": b'{"version": 20.0}',
+    "pointer-version-negative": b'{"version": -1}',
+    "pointer-not-an-object": b"[20]",
+}
+
+
+@pytest.mark.parametrize("data", UNPARSABLE.values(), ids=UNPARSABLE.keys())
+def test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched(
+    store: ObjectStore, data: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    grown(store, 25)
+    store.put(pointer_key("t"), data)
+    counted = Requests(store)
+    assert load_snapshot(counted, "t") == replayed(store, "t", 25)
+    assert counted.lists() == 1
+    expected = [pointer_key("t"), ckpt_key("t", 20), *logs(*range(20, 27))]
+    assert sorted(counted.gets()) == sorted(expected)
+    assert warnings(caplog) == ["invalid"]
+
+
+def test_an_invalid_newest_listed_checkpoint_falls_back_to_the_next_listed_one(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = MemoryStore()
+    grown(store, 35)
+    store.delete(pointer_key("t"))
+    store.put(ckpt_key("t", 30), store.get(ckpt_key("t", 30))[:100])
+    counted = Requests(store)
+    assert load_snapshot(counted, "t") == replayed(store, "t", 35)
+    assert counted.lists() == 1
+    expected = [pointer_key("t"), ckpt_key("t", 30), ckpt_key("t", 20), *logs(*range(20, 37))]
+    assert sorted(counted.gets()) == sorted(expected)
+    assert warnings(caplog) == ["invalid"]
 
 
 def test_a_torn_pointed_checkpoint_is_read_and_warned_about_once(caplog: pytest.LogCaptureFixture) -> None:
@@ -157,16 +190,24 @@ def test_a_regressed_pointer_within_stale_is_used_as_is() -> None:
     assert len(counted.gets()) == 3 + 15 + 1
 
 
-def test_a_regressed_pointer_beyond_stale_re_anchors_on_the_newest_listed_checkpoint(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize(
+    ("top", "anchors", "gets"),
+    [(130, [20, 130], 3 + STALE + 2 + 1), (125, [20], 3 + STALE + 5 + 1)],
+    ids=["a-checkpoint-above-the-cut", "none-above-the-cut"],
+)
+def test_a_regressed_pointer_beyond_stale_re_anchors_above_the_cut_and_never_at_or_below_it(
+    top: int, anchors: list[int], gets: int, caplog: pytest.LogCaptureFixture
 ) -> None:
     store = MemoryStore()
-    grown(store, 130)
+    grown(store, top)
     store.put(pointer_key("t"), b'{"version":20}')
     counted = Requests(store)
-    assert load_snapshot(counted, "t") == replayed(store, "t", 130)
+    assert load_snapshot(counted, "t") == replayed(store, "t", top)
     assert counted.lists() == 1
-    assert len(counted.gets()) == 3 + STALE + 1 + 1 + 1
+    assert [k for k in counted.gets() if k.endswith(".checkpoint.parquet")] == [
+        ckpt_key("t", c) for c in anchors
+    ]
+    assert len(counted.gets()) == gets
     assert "pointer_stale" in warnings(caplog)
 
 
