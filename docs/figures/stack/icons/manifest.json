@@ -1,0 +1,146 @@
+{
+  "python": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/python.svg",
+    "file": "python.svg",
+    "bytes": 1126
+  },
+  "gha": {
+    "source": "gilbarbara",
+    "url": "https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/github-actions.svg",
+    "file": "gha.svg",
+    "bytes": 6915
+  },
+  "pytest": {
+    "source": "devicon",
+    "url": "https://raw.githubusercontent.com/devicons/devicon/master/icons/pytest/pytest-original.svg",
+    "file": "pytest.svg",
+    "bytes": 689
+  },
+  "disk": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/hard-drive.svg",
+    "file": "disk.svg",
+    "bytes": 537
+  },
+  "mem": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/memory-stick.svg",
+    "file": "mem.svg",
+    "bytes": 590
+  },
+  "pyarrow": {
+    "source": "explicit",
+    "url": "https://raw.githubusercontent.com/apache/arrow/main/docs/source/_static/arrow.png",
+    "file": "pyarrow.png",
+    "bytes": 21636
+  },
+  "minio": {
+    "source": "explicit",
+    "url": "https://raw.githubusercontent.com/minio/minio/master/.github/logo.svg",
+    "file": "minio.svg",
+    "bytes": 978
+  },
+  "wikimedia": {
+    "source": "explicit",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Wikimedia-logo.svg",
+    "file": "wikimedia.svg",
+    "bytes": 557
+  },
+  "cloud": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/cloud.svg",
+    "file": "cloud.svg",
+    "bytes": 347
+  },
+  "flask": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/flask-conical.svg",
+    "file": "flask.svg",
+    "bytes": 464
+  },
+  "zap": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/zap.svg",
+    "file": "zap.svg",
+    "bytes": 471
+  },
+  "cmp": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/git-compare.svg",
+    "file": "cmp.svg",
+    "bytes": 434
+  },
+  "server": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/server.svg",
+    "file": "server.svg",
+    "bytes": 487
+  },
+  "table": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/table-2.svg",
+    "file": "table.svg",
+    "bytes": 382
+  },
+  "commit": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/git-commit-horizontal.svg",
+    "file": "commit.svg",
+    "bytes": 416
+  },
+  "log": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/scroll-text.svg",
+    "file": "log.svg",
+    "bytes": 498
+  },
+  "ckpt": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/save.svg",
+    "file": "ckpt.svg",
+    "bytes": 489
+  },
+  "duckdb": {
+    "source": "devicon",
+    "url": "https://raw.githubusercontent.com/devicons/devicon/master/icons/duckdb/duckdb-original.svg",
+    "file": "duckdb.svg",
+    "bytes": 361
+  },
+  "ingest": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/download.svg",
+    "file": "ingest.svg",
+    "bytes": 394
+  },
+  "maintain": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/wrench.svg",
+    "file": "maintain.svg",
+    "bytes": 491
+  },
+  "dq": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/shield-check.svg",
+    "file": "dq.svg",
+    "bytes": 495
+  },
+  "bench": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/timer.svg",
+    "file": "bench.svg",
+    "bytes": 400
+  },
+  "docker": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/docker.svg",
+    "file": "docker.svg",
+    "bytes": 1488
+  },
+  "stats": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/chart-no-axes-column.svg",
+    "file": "stats.svg",
+    "bytes": 368
+  }
+}

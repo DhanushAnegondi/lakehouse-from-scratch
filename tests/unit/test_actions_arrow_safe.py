@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 import pytest
 
-from lakelog.actions import Add, CommitInfo, Protocol, Remove, Txn, decode_commit
+from lakelog.actions import Add, CommitInfo, Field, Metadata, Protocol, Remove, Txn, decode_commit
 from lakelog.errors import CorruptTable
 
 LONE = os.fsdecode(b"\xff")
@@ -22,6 +22,8 @@ UNSAFE: dict[str, Callable[[], object]] = {
     "commit-info-id-surrogate": lambda: CommitInfo(1000, "append", LONE),
     "protocol-reader-2**63": lambda: Protocol(2**63, 1),
     "protocol-writer-2**63": lambda: Protocol(1, 2**63),
+    "field-name-surrogate": lambda: Field(1, LONE, "int64", True),
+    "metadata-table-id-surrogate": lambda: Metadata(LONE, (), 1),
 }
 
 

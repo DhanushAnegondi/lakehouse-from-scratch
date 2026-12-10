@@ -10,7 +10,7 @@ remote-desktop streamer outside the project.
 | Snapshot load at 10k commits < 2 s with checkpoint | MinIO 177 ms (54 GETs); LocalStore 61 ms. Without a checkpoint: 21.3 s / 0.73 s (10,003 GETs) | pass |
 | 0 lost or duplicated commits, 16 concurrent writers | `make chaos` 35 passed (16 x 500 race, 29 fault scenarios, O1-O8 oracle) | pass |
 | Blind append retry success 100% within 5 attempts | 100% committed at every W. Max attempts: W=1: 1, W=2: 3, W=4: 5, W=8: 7, W=16: 11 | **miss at W >= 8** (D-035) |
-| Checkpoint vs full replay mismatch 0 in every CI run | `make equivalence` CI job + chaos oracle O8 | pass |
+| Checkpoint vs full replay mismatch 0 in every CI run | `make equivalence` + chaos oracle O8 | pass locally; the CI job is defined but has not run on GitHub (E-005) |
 
 The W >= 8 miss is a saturated closed loop (no think time). A per-version put-if-absent log grants one winner per version with no
 queue, so the tail is structural: a backoff sweep (`retry-sweep.txt`) lowers the mean, not the max. Fix: fewer writers per table

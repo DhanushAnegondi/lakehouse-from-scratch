@@ -2,6 +2,15 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-037 (2026-12-10) Final panel code fixes change four behaviours; all are stricter, none looser
+- Source: review-final-neon.md SF-1..SF-4, review-final-opus.md should-fix 1; commit 7244439, RED in fix-final-red.txt.
+- vacuum checks the writer version first (it was the one mutating Table method that did not); the last commit attempt reports its
+  real Conflict, or skips an already-committed Txn, before "exhausted"; ingest exits 2 (page a human) on a renamed probe column
+  instead of 1 (restart forever); the >1 h gap check runs per data centre, measured from the newest stamp so a quiet DC is no gap.
+- A read of a vacuumed version keeps NotFound but names the version and the retention.
+- Skipped on purpose: zero-row Txn-less append (semantics change), folding in_order, _pinned flags (LIST counts tests assert).
+- Reversible: yes. Decided by: orchestrator from three independent reviews.
+
 ## D-035 (2026-12-10) Report the "100% within 5 attempts" target as missed at 8 and 16 saturated writers; do not tune it away
 - Evidence: bench/results.json and docs/evidence/m6/retry-sweep.txt. Blind appends on MinIO, closed loop, no think time: W<=4 max
   attempts 5 (pass, at the edge); W=8 max 7 and W=16 max 11 (fail; 13 and 15 in the two earlier runs). Every commit landed (0 lost, 0 failed, max_attempts=100). Sweeping the
@@ -31,7 +40,7 @@ Every decision, newest on top. Format: id, date, context, options, pick, why, re
 Source: docs/design/05-pipeline.md (approved after one Fable review), workflow wf_3165174f-9d5.
 - **The live resume skips events (Fable, measured live).** The SSE id is the delivered event's Kafka timestamp + 1 ms, and the server
   restarts at the first event with dt >= that timestamp. Same-millisecond siblings and late events after the cut are never sent, and
-  nothing is redelivered (8 of 8 live cuts lost the sibling). Pick: every resume rewinds the id by L = 5000 ms (`--lookback-ms`), and
+  nothing is redelivered (8 of 8 live cuts lost the sibling per the review; the filed probe outputs hold 7 of them, M7 audit). Pick: every resume rewinds the id by L = 5000 ms (`--lookback-ms`), and
   dedupe drops the repeats: first copy wins inside a batch, and a table probe `scan(filter=[meta.dt >= min, meta.id in ids])` covers
   repeats across batches. The FixtureSource models the measured rule.
 - Txn(app_id, version = batch counter, cursor = JSON {id, n, dup, drop}). The cursor never moves backward. A second skipped append in one

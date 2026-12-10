@@ -90,3 +90,13 @@
 - Neon M6 review: APPROVE WITH CHANGES, 0 blocking, 7 should-fix, 6 nits (mode 7a passed with its fault disabled; bench part > whole; synthetic log too small). Sonnet fixed all 13; M8 re-run now kills every in-process Fault test. Committed 05114d6.
 - Running make chaos, then the full make bench, on 05114d6.
 - Final bench a01b460 (tree clean). SLO table docs/evidence/m6/slo.md. Committed 832d129. Merging M6.
+
+## M7 (branch m7-readme from d60599a)
+- Figures: audited vs code; 5 stale + stack re-drawn, new pipeline figure (b6dec22). Demo: demo/table_demo.py + make demo + smoke test (3030fc1).
+- README (Opus, 428 lines, 96 links checked) 4e8a5d8. make check 1078.
+- Final panel: Fable fact-check FAIL (2 blocking: postmortem restart evidence misattributed; "captured during M6" false), 12 should-fix, 11 nits;
+  Opus APPROVE WITH CHANGES (0/2/8: vacuum ends time travel unstated; cron lines broken); Neon APPROVE WITH CHANGES (0/4/3:
+  vacuum skips check_writable; ingest renamed meta -> exit 1 not 2; multi-DC gap check; last attempt reports exhausted over Conflict).
+- Fix round: Opus code agent (src/jobs/tests, red/green, make it) and Opus docs agent (README, figure-style exemption per PLAN T71) in parallel.
+  Chaos reruns after, because commit.py changes.
+- Fix round: docs (Opus) and code (Opus, RED 15 -> GREEN, 7244439). make chaos 35 on 7244439, equivalence 12, check 1094, links 104 OK. Merging M7.

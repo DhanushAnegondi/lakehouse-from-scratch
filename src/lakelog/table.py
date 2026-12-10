@@ -28,15 +28,14 @@ from lakelog.actions import (
     walk,
     wall_ms,
 )
-from lakelog.commit import RetryPolicy, Transaction, check_writable, commit, committed_txn
-from lakelog.conflict import Isolation
+from lakelog.commit import RetryPolicy, check_writable, commit, committed_txn
+from lakelog.conflict import Isolation, Transaction
 from lakelog.errors import CorruptTable, NotFound, SchemaMismatch
 from lakelog.log import (
     CUT,
     catch_up,
     commit_key,
     data_key,
-    latest_listed,
     load_snapshot,
     new_data_path,
     read_checkpoint,
@@ -166,7 +165,13 @@ class Table:
         terms = None if filter is None else resolve(filter, snap.metadata.schema)
         schema = schema_to_arrow(snap.metadata.schema)
         paths = [p for p in sorted(snap.files) if terms is None or may_match(snap.files[p].stats, terms)]
-        rows = pa.concat_tables([schema.empty_table(), *(self._read(p, schema) for p in paths)])
+        try:
+            rows = pa.concat_tables([schema.empty_table(), *(self._read(p, schema) for p in paths)])
+        except NotFound as e:
+            raise NotFound(
+                f"version {snap.version} reads {e}, which is gone: vacuum deletes files removed longer ago"
+                " than its retention, so time travel reaches back only that far"
+            ) from None
         return rows if terms is None else rows.filter(expression(terms))
 
     def snapshot(self, version: Version | None = None, *, as_of: int | None = None) -> Snapshot:
@@ -222,6 +227,7 @@ class Table:
         # LIST before the load, so a file committed in between is live in the snapshot.
         listed = self.store.list(f"{self.path}/data/")
         snap = load_snapshot(self.store, self.path)
+        check_writable(snap)
         found: list[tuple[str, str]] = []
         for o in listed:
             path = o.key.removeprefix(f"{self.path}/")
@@ -241,7 +247,7 @@ class Table:
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
         seen: list[tuple[Version, CommitInfo]] = []
-        top = latest_listed(self.store, self.path)
+        top = self.snapshot().version
 
         def recorded() -> Iterator[tuple[Version, Commit]]:
             for version, c in read_commits(self.store, self.path, top):

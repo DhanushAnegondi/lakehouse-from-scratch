@@ -1,0 +1,12 @@
+rev d60599a (m7-readme, working tree with demo/), 2026-12-10T18:11:36Z
+$ make demo
+uv run python -m demo.table_demo 
+store: LocalStore at /tmp/lakelog-demo-p6y1nm09
+1. create + append: v0, then v1..v3, 3 files
+2. race: A took v4 mid-commit; B lost the claim, retried, landed v5 (attempts [1, 2])
+3. conflict: both deleted id 10; A won v6, B got ConcurrentDeleteDelete and committed nothing
+4. time travel: v3 has 9 rows by version, 9 by timestamp; now 14
+5. evolve: columns ['id', 'town', 'score']; a pre-evolution row still reads: [{'id': 20, 'town': 'Oslo', 'score': None}]
+6. scan id >= 100: 1 row, read 1 of 6 files
+7. checkpoint v9: cold load read 13 log objects before, 5 after (v9, 6 files)
+8. vacuum (clock +2h, retention 1h): dry run found 2, deleted 2; 6 live files, 15 rows intact

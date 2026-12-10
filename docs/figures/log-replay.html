@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- as-built figure, revision 7a56e79, re-checked at d60599a (m7-readme); checkpoint caption made conditional because checkpoints now come from jobs/maintain.py (D-032).
+     Sources: src/lakelog/replay.py (replay, in_order fold rules), src/lakelog/log.py (load_snapshot -> _pinned, _replay_to),
+     src/lakelog/actions.py (action keys). Data: results/evidence-pack/demo-store/t/_log/00000000000000000000.json,
+     ...01.json, ...10.json (v10: 9 remove + 9 add), results/evidence-pack/table-demo.md (live/tombstone counts at v10 and v20). -->
+<title>Log replay</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#fff}.wrap{overflow-x:auto}svg{display:block;min-width:1456px;font-family:Inter,sans-serif}.mono{font-family:'JetBrains Mono',monospace}</style>
+</head><body><div class="wrap">
+<svg id="log-replay" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 980" width="1456" height="980" role="img" aria-labelledby="log-replay-title log-replay-desc">
+<title id="log-replay-title">Log replay</title>
+<desc id="log-replay-desc">Commits 0 to 10 of the demo log fold in order into a snapshot with 9 live files and 9 tombstones; scan(version=10) stops the fold at version 10.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#000"/></marker></defs>
+<rect width="1456" height="980" fill="#fff"/>
+<rect x="864" y="40" width="296" height="52" fill="#DCDFF3" stroke="#000" stroke-width="2.5"/>
+<text x="1012" y="75" text-anchor="middle" class="mono" font-size="26" font-weight="700" fill="#5B6BC0">scan(version=10)</text>
+<path d="M1012 92 V146" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<path d="M1180 120 V350" stroke="#000" stroke-width="2" stroke-dasharray="5 5" fill="none"/>
+<text x="1196" y="86" font-size="22" fill="#222">fold <tspan font-weight="700">stops</tspan> at k</text>
+<text x="1196" y="114" font-size="22" fill="#222">commits above k</text>
+<text x="1196" y="142" font-size="22" fill="#222" font-weight="700">are never read</text>
+<path d="M180 330 V388" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<path d="M496 330 V388" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<path d="M754 330 V388" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<path d="M1012 330 V388" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="32" y="150" width="296" height="180" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="46" y="182" font-size="26" font-weight="700">v0</text>
+<rect x="44" y="194" width="272" height="34" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="180" y="217" text-anchor="middle" class="mono" font-size="16" font-weight="700">00000000000000000000.json</text>
+<rect x="44" y="244" width="120" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="104.0" y="268.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">protocol</text>
+<rect x="172" y="244" width="130" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="237.0" y="268.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">metadata</text>
+<text x="46" y="312" font-size="20" fill="#555">commit_info  t = 1000000 ms</text>
+<rect x="348" y="150" width="296" height="180" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="362" y="182" font-size="26" font-weight="700">v1</text>
+<rect x="360" y="194" width="272" height="34" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="496" y="217" text-anchor="middle" class="mono" font-size="16" font-weight="700">00000000000000000001.json</text>
+<rect x="360" y="244" width="80" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="400.0" y="268.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">add</text>
+<text x="362" y="312" font-size="20" fill="#555">commit_info  t = 1001000 ms</text>
+<rect x="664" y="150" width="180" height="180" fill="#fff" stroke="#000" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="754" y="190" text-anchor="middle" font-size="26" font-weight="700">v2 … v9</text>
+<rect x="674" y="214" width="160" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="754.0" y="238.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">add ×8</text>
+<text x="754" y="276" text-anchor="middle" font-size="20" fill="#555">one add per</text>
+<text x="754" y="302" text-anchor="middle" font-size="20" fill="#555">append</text>
+<rect x="864" y="150" width="296" height="180" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="878" y="182" font-size="26" font-weight="700">v10</text>
+<rect x="876" y="194" width="272" height="34" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="1012" y="217" text-anchor="middle" class="mono" font-size="16" font-weight="700">00000000000000000010.json</text>
+<rect x="876" y="244" width="150" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="951.0" y="268.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">remove ×9</text>
+<rect x="1034" y="244" width="120" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="1094.0" y="268.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">add ×9</text>
+<text x="878" y="312" font-size="20" fill="#555">commit_info  t = 1010000 ms</text>
+<rect x="1200" y="150" width="224" height="180" fill="#F3F3F3" stroke="#666" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="1312" y="212" text-anchor="middle" font-size="26" font-weight="700" fill="#555">v11 … v20</text>
+<text x="1312" y="252" text-anchor="middle" font-size="20" fill="#555">in the log,</text>
+<text x="1312" y="280" text-anchor="middle" font-size="20" fill="#555">not folded</text>
+<rect x="32" y="392" width="1392" height="184" fill="#DCDFF3" stroke="#000" stroke-width="2.5"/>
+<text x="56" y="436" font-size="30" font-weight="700" fill="#5B6BC0">replay(commits)</text>
+<text x="320" y="436" font-size="22" fill="#222">folds actions <tspan font-weight="700">in commit order</tspan>, v0 → v10  (src/lakelog/replay.py)</text>
+<rect x="56" y="462" width="80" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="96.0" y="486.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">add</text>
+<text x="56" y="520" class="mono" font-size="18" fill="#222">files[path] = add</text>
+<text x="56" y="543" class="mono" font-size="18" fill="#222">tombstones.pop(path)</text>
+<rect x="396" y="462" width="110" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="451.0" y="486.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">remove</text>
+<text x="396" y="520" class="mono" font-size="18" fill="#222">live path only:</text>
+<text x="396" y="543" class="mono" font-size="18" fill="#222">del files[path]</text>
+<text x="396" y="566" class="mono" font-size="18" fill="#222">tombstones[path] = ts</text>
+<rect x="736" y="462" width="130" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="801.0" y="486.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">metadata</text>
+<text x="736" y="520" class="mono" font-size="18" fill="#222">protocol / metadata:</text>
+<text x="736" y="543" class="mono" font-size="18" fill="#222">latest one wins</text>
+<rect x="1076" y="462" width="80" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="1116.0" y="486.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">txn</text>
+<text x="1076" y="520" class="mono" font-size="18" fill="#222">txns[app_id] = txn</text>
+<text x="1076" y="543" class="mono" font-size="18" fill="#222">(none in this demo)</text>
+<path d="M728 576 V616" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="32" y="620" width="1392" height="300" fill="#EEF7EE" stroke="#000" stroke-width="2.5"/>
+<text x="56" y="664" font-size="30" font-weight="700">Snapshot</text>
+<text x="204" y="664" class="mono" font-size="22" font-weight="700">version=10  timestamp_ms=1010000</text>
+<rect x="56" y="690" width="300" height="204" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="72" y="728" font-size="26" font-weight="700">protocol, metadata</text>
+<text x="72" y="764" class="mono" font-size="18" fill="#222">min_reader_version 1</text>
+<text x="72" y="790" class="mono" font-size="18" fill="#222">min_writer_version 1</text>
+<text x="72" y="816" class="mono" font-size="18" fill="#222">schema: id, city, ok</text>
+<text x="72" y="842" class="mono" font-size="18" fill="#222">(from v0, never changed)</text>
+<rect x="376" y="690" width="420" height="204" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="392" y="728" font-size="26" font-weight="700">files (live map)</text>
+<text x="392" y="790" font-size="48" font-weight="700" fill="#222">9</text>
+<text x="392" y="820" class="mono" font-size="18" fill="#222">path → Add(size)</text>
+<text x="392" y="846" class="mono" font-size="18" fill="#222">the 9 files added by v10;</text>
+<text x="392" y="872" class="mono" font-size="18" fill="#222">v1..v9 adds were removed by v10</text>
+<rect x="816" y="690" width="330" height="204" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="832" y="728" font-size="26" font-weight="700">tombstones</text>
+<text x="832" y="790" font-size="48" font-weight="700" fill="#222">9</text>
+<text x="832" y="820" class="mono" font-size="18" fill="#222">path → ts of its remove</text>
+<text x="832" y="846" class="mono" font-size="18" fill="#222">all = 1010000</text>
+<text x="832" y="872" class="mono" font-size="18" fill="#222">(the 9 v1..v9 files)</text>
+<rect x="1166" y="690" width="234" height="204" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1182" y="728" font-size="26" font-weight="700">txns</text>
+<text x="1182" y="790" font-size="48" font-weight="700" fill="#222">{}</text>
+<text x="1182" y="820" class="mono" font-size="18" fill="#222">no txn action</text>
+<text x="1182" y="846" class="mono" font-size="18" fill="#222">in the demo log</text>
+<text x="1400" y="664" text-anchor="end" font-size="20" fill="#555">if a checkpoint exists at k (maintain writes it), a reader may start there: same fold</text>
+<text x="728" y="958" text-anchor="middle" font-size="22" font-style="italic" fill="#555">same log + a different version = <tspan font-weight="700">a different table</tspan>: k=10 folds to 9 live files, k=20 folds to 6</text>
+</svg></div></body></html>

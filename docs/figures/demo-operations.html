@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live demo: operations and their effect on the log</title>
+<!--
+Revision 7a56e79, re-checked at d60599a (m7-readme). The recorded run wrote its checkpoints from the commit path; D-032 moved that to jobs/maintain.py (table.py:188-204), so the checkpoint callouts are worded as recorded history. As-built figure, style: docs/style/figure-style.md.
+Sources: results/evidence-pack/table-demo.md (operations table, rows 1-22; commit log records) and table-demo.json,
+produced by results/evidence-pack/table_demo.py; independently verified by results/evidence-pack/neon-verification.md.
+Row counts are the live rows after each version (scan by version). Op 16 (writer B stale delete, ConcurrentDeleteDelete at v14) writes no version.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#fff}.wrap{overflow-x:auto}svg{display:block;min-width:1456px;font-family:Inter,sans-serif}
+.m{font-family:"JetBrains Mono",monospace;font-weight:700}</style></head><body><div class="wrap">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 1100" width="1456" height="1100" role="img" aria-labelledby="demo-operations-title demo-operations-desc">
+<title id="demo-operations-title">Live demo: operations and their effect on the log</title><desc id="demo-operations-desc">A log strip v0 to v20 where each block shows its operation and live row count, marking the delete and checkpoint at v10, the writer race at v12 and v13, the conflict at v14, and the checkpoint at v20.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker></defs>
+<rect width="1456" height="1100" fill="#fff"/>
+<text x="60" y="64" font-size="30" fill="#000" font-weight="700" text-anchor="start">Recorded demo: 22 operations, 21 versions (v0 to v20)</text>
+<rect x="60" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="118" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v0</text>
+<text x="118" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">create</text>
+<text x="118" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">0 rows</text>
+<rect x="182" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="240" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v1</text>
+<text x="240" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="240" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">3 rows</text>
+<rect x="304" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="362" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v2</text>
+<text x="362" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="362" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">6 rows</text>
+<rect x="426" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="484" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v3</text>
+<text x="484" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="484" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">9 rows</text>
+<rect x="548" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="606" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v4</text>
+<text x="606" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="606" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">12 rows</text>
+<rect x="670" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="728" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v5</text>
+<text x="728" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="728" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">15 rows</text>
+<rect x="792" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="850" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v6</text>
+<text x="850" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="850" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">18 rows</text>
+<rect x="914" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="972" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v7</text>
+<text x="972" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="972" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">21 rows</text>
+<rect x="1036" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="1094" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v8</text>
+<text x="1094" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="1094" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">24 rows</text>
+<rect x="1158" y="110" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="1216" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v9</text>
+<text x="1216" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="1216" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">27 rows</text>
+<rect x="1280" y="110" width="116" height="100" fill="#C83E3E" stroke="#000" stroke-width="2.5"/>
+<text x="1338" y="142" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v10</text>
+<text x="1338" y="168" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">delete</text>
+<text x="1338" y="196" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">18 rows</text>
+<rect x="1280" y="210" width="116" height="32" fill="#F1CB7A" stroke="#000" stroke-width="2.5"/>
+<text x="1338" y="233" font-size="18" fill="#000" font-weight="700" text-anchor="middle">checkpoint</text>
+<rect x="900" y="330" width="496" height="150" fill="#F2EBDC" stroke="#000" stroke-width="2.5"/>
+<text x="920" y="368" font-size="22" fill="#222" font-weight="400" text-anchor="start"><tspan font-weight="700">v10</tspan> delete_where(ok == false)</text>
+<text x="920" y="400" font-size="22" fill="#222" font-weight="400" text-anchor="start">27 → 18 rows: <tspan font-weight="700">9 Remove</tspan> + 9 rewritten Add</text>
+<text x="920" y="432" font-size="20" fill="#222" font-weight="400" text-anchor="start">recorded before D-032; maintain now writes it:</text>
+<text x="920" y="462" font-size="19" fill="#000" font-weight="700" text-anchor="start" class="m">10.checkpoint.parquet, _last_checkpoint</text>
+<path d="M1338,242 V324" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 5" marker-end="url(#ah)"/>
+<text x="60" y="380" font-size="22" fill="#555" font-weight="400" text-anchor="start">rows are the live rows after each commit</text>
+<text x="60" y="412" font-size="22" fill="#555" font-weight="400" text-anchor="start">(sum of the Add files minus the Remove files)</text>
+<text x="60" y="536" font-size="28" fill="#555" font-weight="700" text-anchor="start">v11 to v20</text>
+<rect x="60" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="118" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v11</text>
+<text x="118" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="118" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">21 rows</text>
+<rect x="182" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="240" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v12</text>
+<text x="240" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append A</text>
+<text x="240" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">24 rows</text>
+<rect x="304" y="560" width="116" height="100" fill="#A64BD0" stroke="#000" stroke-width="2.5"/>
+<text x="362" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v13</text>
+<text x="362" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append B</text>
+<text x="362" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">27 rows</text>
+<rect x="426" y="560" width="116" height="100" fill="#C83E3E" stroke="#000" stroke-width="2.5"/>
+<text x="484" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v14</text>
+<text x="484" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">delete all</text>
+<text x="484" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">0 rows</text>
+<rect x="548" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="606" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v15</text>
+<text x="606" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="606" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">3 rows</text>
+<rect x="670" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="728" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v16</text>
+<text x="728" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="728" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">6 rows</text>
+<rect x="792" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="850" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v17</text>
+<text x="850" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="850" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">9 rows</text>
+<rect x="914" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="972" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v18</text>
+<text x="972" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="972" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">12 rows</text>
+<rect x="1036" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="1094" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v19</text>
+<text x="1094" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="1094" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">15 rows</text>
+<rect x="1158" y="560" width="116" height="100" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="1216" y="592" font-size="26" fill="#fff" font-weight="700" text-anchor="middle">v20</text>
+<text x="1216" y="618" font-size="16" fill="#fff" font-weight="700" text-anchor="middle" class="m">append</text>
+<text x="1216" y="646" font-size="20" fill="#fff" font-weight="400" text-anchor="middle">18 rows</text>
+<rect x="1158" y="660" width="116" height="32" fill="#F1CB7A" stroke="#000" stroke-width="2.5"/>
+<text x="1216" y="683" font-size="18" fill="#000" font-weight="700" text-anchor="middle">checkpoint</text>
+<rect x="60" y="730" width="380" height="200" fill="#F2EBDC" stroke="#000" stroke-width="2.5"/>
+<text x="78" y="764" font-size="20" fill="#222" font-weight="400" text-anchor="start"><tspan font-weight="700">v12 / v13</tspan> two writers race</text>
+<text x="78" y="796" font-size="20" fill="#222" font-weight="400" text-anchor="start">B's put_if_absent(12) fails:</text>
+<rect x="78" y="810" width="168" height="32" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="6 4" rx="6"/>
+<text x="162" y="833" font-size="17" fill="#fff" font-weight="700" text-anchor="middle" class="m">VersionExists</text>
+<text x="78" y="870" font-size="20" fill="#222" font-weight="400" text-anchor="start">catch_up: <tspan font-weight="700">1 winner</tspan>, no conflict;</text>
+<text x="78" y="898" font-size="20" fill="#222" font-weight="400" text-anchor="start">retry lands v13 (<tspan font-weight="700">2 attempts</tspan>)</text>
+<path d="M240,660 V728" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 5" marker-end="url(#ah)"/>
+<path d="M362,660 V728" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 5" marker-end="url(#ah)"/>
+<rect x="460" y="730" width="440" height="200" fill="#F2EBDC" stroke="#000" stroke-width="2.5"/>
+<text x="478" y="764" font-size="20" fill="#222" font-weight="400" text-anchor="start"><tspan font-weight="700">v14</tspan> A deletes all files (0 rows)</text>
+<text x="478" y="796" font-size="20" fill="#222" font-weight="400" text-anchor="start">B's stale delete (read v13) is rejected:</text>
+<rect x="478" y="810" width="384" height="32" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="6 4" rx="6"/>
+<text x="670" y="833" font-size="17" fill="#fff" font-weight="700" text-anchor="middle" class="m">Conflict ConcurrentDeleteDelete</text>
+<text x="478" y="870" font-size="20" fill="#222" font-weight="400" text-anchor="start">at v14. <tspan font-weight="700">No version written</tspan>:</text>
+<text x="478" y="898" font-size="20" fill="#222" font-weight="400" text-anchor="start">the log stays v0..v20, no gap</text>
+<path d="M484,660 V728" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 5" marker-end="url(#ah)"/>
+<rect x="1020" y="730" width="376" height="130" fill="#F2EBDC" stroke="#000" stroke-width="2.5"/>
+<text x="1038" y="764" font-size="20" fill="#222" font-weight="400" text-anchor="start"><tspan font-weight="700">v20</tspan> second checkpoint</text>
+<text x="1038" y="796" font-size="19" fill="#000" font-weight="700" text-anchor="start" class="m">20.checkpoint.parquet</text>
+<text x="1038" y="828" font-size="20" fill="#222" font-weight="400" text-anchor="start">_last_checkpoint now says 20</text>
+<path d="M1216,692 V728" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 5" marker-end="url(#ah)"/>
+<rect x="60" y="980" width="28" height="28" fill="#666" stroke="#000" stroke-width="2.5"/>
+<text x="100" y="1002" font-size="20" fill="#222" font-weight="400" text-anchor="start">create / append</text>
+<rect x="300" y="980" width="28" height="28" fill="#C83E3E" stroke="#000" stroke-width="2.5"/>
+<text x="340" y="1002" font-size="20" fill="#222" font-weight="400" text-anchor="start">delete</text>
+<rect x="500" y="980" width="28" height="28" fill="#A64BD0" stroke="#000" stroke-width="2.5"/>
+<text x="540" y="1002" font-size="20" fill="#222" font-weight="400" text-anchor="start">commit that won after a retry</text>
+<rect x="860" y="980" width="28" height="28" fill="#F1CB7A" stroke="#000" stroke-width="2.5"/>
+<text x="900" y="1002" font-size="20" fill="#222" font-weight="400" text-anchor="start">checkpoint file (maintain since D-032)</text>
+<text x="728" y="1060" font-size="22" fill="#555" font-weight="400" text-anchor="middle" font-style="italic">22 operations make <tspan font-weight="700">21 versions</tspan>: the rejected delete wrote nothing, so a conflict leaves the log unchanged</text>
+</svg></div></body></html>

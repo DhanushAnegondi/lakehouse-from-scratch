@@ -1,0 +1,72 @@
+rev 4e8a5d8 + fix-final diff (uncommitted) 2026-12-10T18:50:19+00:00 load 2.87 3.52 4.14
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+93 files already formatted
+uv run mypy
+Success: no issues found in 76 source files
+uv run pytest
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 1165 items / 71 deselected / 1094 selected
+
+tests/chaos/test_concurrent_writers.py ....                              [  0%]
+tests/chaos/test_oracle.py ..........................                    [  2%]
+tests/contract/test_store_contract.py .................................. [  5%]
+.............................                                            [  8%]
+tests/property/test_checkpoint_property.py .                             [  8%]
+tests/property/test_incremental_replay.py .                              [  8%]
+tests/property/test_replay_model.py .                                    [  8%]
+tests/property/test_rival_injection.py .                                 [  8%]
+tests/property/test_stats_property.py ..                                 [  9%]
+tests/property/test_table_model.py .                                     [  9%]
+tests/test_catch_up.py ..............                                    [ 10%]
+tests/test_checkpoint_equivalence.py ............                        [ 11%]
+tests/test_checkpoint_perf.py .....                                      [ 11%]
+tests/test_checkpoint_read.py .......................................... [ 15%]
+...............................                                          [ 18%]
+tests/test_checkpoint_write.py ..................                        [ 20%]
+tests/test_commit.py .............                                       [ 21%]
+tests/test_commit_loop.py .............................................. [ 25%]
+...............                                                          [ 27%]
+tests/test_common.py ......                                              [ 27%]
+tests/test_compact.py ..........                                         [ 28%]
+tests/test_delete_where.py .....................                         [ 30%]
+tests/test_demo.py .                                                     [ 30%]
+tests/test_dq.py ........................                                [ 32%]
+tests/test_idempotent_append.py .................                        [ 34%]
+tests/test_ingest.py ................................................... [ 38%]
+.....................                                                    [ 40%]
+tests/test_log.py ..........                                             [ 41%]
+tests/test_maintain.py ....                                              [ 42%]
+tests/test_pruning.py ...................                                [ 43%]
+tests/test_schema_evolution.py ......................................... [ 47%]
+..................................................                       [ 52%]
+tests/test_smoke.py .                                                    [ 52%]
+tests/test_table.py ..............................                       [ 55%]
+tests/test_time_travel.py ..............................                 [ 57%]
+tests/test_vacuum.py .........                                           [ 58%]
+tests/unit/test_actions.py ............................................. [ 62%]
+......................................                                   [ 66%]
+tests/unit/test_actions_arrow_safe.py ...................                [ 67%]
+tests/unit/test_actions_defaults.py .........                            [ 68%]
+tests/unit/test_checkpoint_codec.py ...........................          [ 71%]
+tests/unit/test_conflict.py ............................................ [ 75%]
+........................................................................ [ 81%]
+......................                                                   [ 83%]
+tests/unit/test_replay.py .........................                      [ 86%]
+tests/unit/test_s3_store.py ............                                 [ 87%]
+tests/unit/test_schema.py ......                                         [ 87%]
+tests/unit/test_stats.py ............................................... [ 92%]
+........................................................................ [ 98%]
+...............                                                          [100%]
+
+=============== 1094 passed, 71 deselected in 105.09s (0:01:45) ================
+exit 0

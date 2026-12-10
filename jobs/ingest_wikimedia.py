@@ -18,15 +18,14 @@ from typing import Any, Protocol
 import pyarrow as pa
 
 from jobs.common import setup_logging, store_at
-from lakelog.actions import Txn, Version, wall_ms
+from lakelog.actions import Txn, Version, schema_to_arrow, wall_ms
 from lakelog.errors import Conflict, NotFound, SchemaMismatch
 from lakelog.stats import Filter, may_match, resolve
 from lakelog.store import ObjectStore
-from lakelog.table import Table
+from lakelog.table import HOUR_MS, Table
 
 URL = "https://stream.wikimedia.org/v2/stream/recentchange"
 FIXTURE = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "recentchange.jsonl"
-HOUR_MS = 3_600_000
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 PAIR = pa.struct([pa.field("old", pa.int64()), pa.field("new", pa.int64())])
 META = pa.struct(
@@ -95,6 +94,11 @@ def dt_ms(event: dict[str, Any]) -> int | None:
 def cursor_ms(sse_id: str) -> int | None:
     stamps = [int(e["timestamp"]) for e in json.loads(sse_id) if "timestamp" in e]
     return max(stamps) if stamps else None  # the stream head: a quiet DC's entry stays old
+
+
+def _stamps(sse_id: str | None) -> dict[tuple[Any, Any], int]:
+    entries = json.loads(sse_id) if sse_id else []
+    return {(e.get("topic"), e.get("partition")): int(e["timestamp"]) for e in entries if "timestamp" in e}
 
 
 def advance_cursor(prev: str | None, nxt: str) -> str:
@@ -217,11 +221,16 @@ class SseSource:
         while True:
             try:
                 with self.opener(self._request(last), timeout=60) as response:
-                    resumed = last
+                    stamps = _stamps(last)
+                    mark, waiting, checked = max(stamps.values(), default=0), set(stamps), set()
                     for sse_id, found in _frames(response):
-                        if resumed is not None and dt_ms(found) is not None:
-                            self._check_gap(resumed, found)
-                            resumed = None
+                        if waiting and (seen := dt_ms(found)) is not None:
+                            dc = (found["meta"].get("topic"), found["meta"].get("partition"))
+                            if dc not in checked:  # each DC's first event, against the newest point seen
+                                self._check_gap(mark, seen)
+                                checked.add(dc)
+                            mark = max(mark, seen)
+                            waiting.discard(dc)
                         last, pause = advance_cursor(last, sse_id), 1.0
                         yield sse_id, found
                 reason = "eof"
@@ -246,9 +255,8 @@ class SseSource:
             query = "?" + urllib.parse.urlencode({"since": self.since})
         return urllib.request.Request(URL + query, headers=headers)
 
-    def _check_gap(self, cursor: str, first: dict[str, Any]) -> None:
-        since, seen = cursor_ms(cursor), dt_ms(first)
-        if since is None or seen is None or seen - since <= HOUR_MS:
+    def _check_gap(self, since: int, seen: int) -> None:
+        if seen - since <= HOUR_MS:
             return
         gap = {"outcome": "source_gap", "cursor_ms": since, "first_event_ms": seen}
         logger.warning("source_gap: first event %d ms after the cursor", seen - since, extra={"lakelog": gap})
@@ -289,13 +297,15 @@ def _commit(table: Table, app_id: str, version: int, batch: list[Event], last: s
             rows[row["meta"]["id"]] = row
     if len(batch) >= 100 and drop > 0.1 * len(batch):
         raise DropBreaker(f"{drop} of {len(batch)} events dropped in batch {version}")
+    snap = table.snapshot()
+    if schema_to_arrow(snap.metadata.schema) != SCHEMA:  # before the probe resolves meta.dt and meta.id
+        raise SchemaMismatch(f"table schema differs from the ingest schema:\n{snap.metadata.schema}")
     probe_files = 0
     if rows:
         probe: Filter = [
             ("meta.dt", ">=", min(r["meta"]["dt"] for r in rows.values())),
             ("meta.id", "in", list(rows)),
         ]
-        snap = table.snapshot()
         terms = resolve(probe, snap.metadata.schema)
         probe_files = sum(may_match(add.stats, terms) for add in snap.files.values())
         for meta in table.scan(filter=probe).column("meta").to_pylist():

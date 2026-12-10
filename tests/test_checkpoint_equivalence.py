@@ -18,7 +18,8 @@ from lakelog.actions import (
     encode_commit,
     schema_to_arrow,
 )
-from lakelog.commit import Transaction, commit
+from lakelog.commit import commit
+from lakelog.conflict import Transaction
 from lakelog.errors import CorruptTable, UnsupportedProtocol
 from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.replay import Snapshot

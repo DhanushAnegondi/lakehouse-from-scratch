@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from botocore.exceptions import ClientError
 
+from lakelog.actions import wall_ms
 from lakelog.errors import NotFound, VersionExists
 
 if TYPE_CHECKING:
@@ -50,12 +51,8 @@ def checked_prefix(prefix: str) -> str:
     return prefix
 
 
-def _wall_ms() -> int:
-    return time.time_ns() // 1_000_000
-
-
 class MemoryStore:
-    def __init__(self, clock: Callable[[], int] = _wall_ms) -> None:
+    def __init__(self, clock: Callable[[], int] = wall_ms) -> None:
         self._objects: dict[str, tuple[bytes, int]] = {}
         self._lock = threading.Lock()
         self.clock = clock

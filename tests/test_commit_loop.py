@@ -18,8 +18,8 @@ from lakelog.actions import (
     decode_commit,
     encode_commit,
 )
-from lakelog.commit import RetryPolicy, Transaction, commit
-from lakelog.conflict import Isolation
+from lakelog.commit import RetryPolicy, commit
+from lakelog.conflict import Isolation, Transaction
 from lakelog.errors import Conflict, CorruptTable, NotFound, VersionExists
 from lakelog.log import load_snapshot, read_commit
 from lakelog.store import MemoryStore
@@ -237,6 +237,34 @@ def test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version(
     assert len(store.claims) == 1
     assert log_keys(store, ROOT) == keys_up_to(3)
     assert live(store) == files | {D}
+
+
+@pytest.mark.parametrize(("make", "winner", "expected", "files"), CONFLICTS)
+def test_a_conflicting_winner_on_the_last_attempt_raises_its_conflict_not_exhaustion(
+    make: Callable[[MemoryStore], Transaction],
+    winner: tuple[Action, ...],
+    expected: tuple[str, int, str | None],
+    files: set[str],
+) -> None:
+    store, sleeps = at_v1(), Sleeps()
+    txn = make(store)
+    store.seed(2, build_commit(1002, *winner))
+    with pytest.raises(Conflict) as raised:
+        commit(store, ROOT, txn, Clock(5000), policy(sleeps, max_attempts=1))
+    assert (raised.value.kind, raised.value.version, raised.value.path) == expected
+    assert sleeps == []
+    assert log_keys(store, ROOT) == keys_up_to(2)
+    assert live(store) == files
+
+
+def test_a_winner_holding_our_txn_on_the_last_attempt_skips_instead_of_exhausting() -> None:
+    store, sleeps = at_v1(), Sleeps()
+    txn = stage(store, Add(C, 1), Txn("j", 5))
+    store.seed(2, build_commit(1002, Txn("j", 5)))
+    assert commit(store, ROOT, txn, Clock(5000), policy(sleeps, max_attempts=1)) is None
+    assert sleeps == []
+    assert log_keys(store, ROOT) == keys_up_to(2)
+    assert C not in live(store)
 
 
 def test_a_stale_remove_is_never_written_even_when_the_checker_misses_it(

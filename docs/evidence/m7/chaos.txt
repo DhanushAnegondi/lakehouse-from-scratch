@@ -1,0 +1,21 @@
+rev 7244439 2026-12-10T18:56:00+00:00 loadavg 3.64 4.14 4.29
+uv run pytest -m chaos
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 1165 items / 1130 deselected / 35 selected
+
+tests/chaos/test_concurrent_writers.py ......                            [ 17%]
+tests/chaos/test_faults.py .............................                 [100%]
+
+=============== 35 passed, 1130 deselected in 1063.79s (0:17:43) ===============
+
+real	17m44.618s
+user	15m2.665s
+sys	2m52.471s

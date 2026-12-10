@@ -5,8 +5,8 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from lakelog.actions import Txn
-from lakelog.commit import RetryPolicy, Transaction, commit
-from lakelog.conflict import Isolation
+from lakelog.commit import RetryPolicy, commit
+from lakelog.conflict import Isolation, Transaction
 from lakelog.errors import Conflict
 from lakelog.store import MemoryStore
 from lakelog.table import Table

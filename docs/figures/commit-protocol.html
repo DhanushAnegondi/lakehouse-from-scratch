@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- commit-protocol figure, as built at revision 7a56e79. Drawn from src/lakelog/commit.py:62-150, esp. 134-149 (commit, _commit, RetryPolicy 22-35), src/lakelog/conflict.py:27-51, src/lakelog/log.py (catch_up 200-215, write_commit), src/lakelog/store.py:114-182 (LocalStore os.link, S3Store 412). -->
+<title>Commit protocol, as built</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#fff}.wrap{overflow-x:auto}svg{display:block;min-width:1456px}</style>
+</head><body><div class="wrap">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 930" width="1456" height="930" role="img" aria-labelledby="commit-protocol-title commit-protocol-desc">
+<title id="commit-protocol-title">Commit protocol, as built</title>
+<desc id="commit-protocol-desc">Two writers race put_if_absent on the next log version; the loser backs off, catches up, checks conflicts, then rebases or raises Conflict.</desc>
+<defs><marker id="commit-protocol-ah" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker></defs>
+<rect width="1456" height="930" fill="#fff"/>
+<text x="182" y="56" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#000" text-anchor="middle">Writer A</text>
+<text x="182" y="86" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#555" text-anchor="middle" font-style="italic">(loses the race)</text>
+<text x="1274" y="56" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#000" text-anchor="middle">Writer B</text>
+<text x="1274" y="86" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#555" text-anchor="middle" font-style="italic">(wins the race)</text>
+<text x="728" y="56" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#000" text-anchor="middle">Object store</text>
+<rect x="400" y="100" width="656" height="340" fill="#EEF7EE" stroke="#000" stroke-width="2.5" />
+<rect x="424" y="122" width="96" height="44" fill="#F1CB7A" stroke="#000" stroke-width="2.5" />
+<text x="472" y="152" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#000" text-anchor="middle">…</text>
+<rect x="528" y="122" width="200" height="44" fill="#F1CB7A" stroke="#000" stroke-width="2.5" />
+<text x="628" y="152" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#000" text-anchor="middle">{N}.json</text>
+<text x="776" y="152" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#222" text-anchor="start">_log/ at v=N</text>
+<rect x="568" y="206" width="320" height="56" fill="#F1CB7A" stroke="#000" stroke-width="3" />
+<text x="728" y="242" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#000" text-anchor="middle">{N+1:020d}.json</text>
+<text x="728" y="296" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#222" text-anchor="middle"><tspan font-weight="700">exactly one</tspan> create succeeds</text>
+<text x="728" y="350" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#222" text-anchor="middle">loser gets <tspan font-weight="700">VersionExists</tspan>:</text>
+<text x="728" y="382" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#222" text-anchor="middle">S3 / MinIO: HTTP <tspan font-weight="700">412</tspan> (If-None-Match: *)</text>
+<text x="728" y="414" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#222" text-anchor="middle">LocalStore: os.link <tspan font-weight="700">EEXIST</tspan></text>
+<rect x="32" y="116" width="300" height="56" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="182" y="152" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">read snapshot v=N</text>
+<polyline points="182,172 182,204" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="32" y="206" width="300" height="56" fill="#C83E3E" stroke="#5A1010" stroke-width="2" rx="6" stroke-dasharray="5 3"/>
+<text x="182.0" y="241.7" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">put_if_absent(N+1)</text>
+<rect x="1124" y="116" width="300" height="56" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="1274" y="152" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">read snapshot v=N</text>
+<polyline points="1274,172 1274,204" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="1124" y="206" width="300" height="56" fill="#C83E3E" stroke="#5A1010" stroke-width="2" rx="6" stroke-dasharray="5 3"/>
+<text x="1274.0" y="241.7" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">put_if_absent(N+1)</text>
+<polyline points="332,234 566,234" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="1124,234 890,234" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="182,262 182,322" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="1274,262 1274,322" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="32" y="324" width="300" height="56" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="182" y="360" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="24" font-weight="700" fill="#C83E3E" text-anchor="middle">VersionExists</text>
+<rect x="1124" y="324" width="300" height="56" fill="#A64BD0" stroke="#000" stroke-width="2.5" />
+<text x="1274" y="360" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">committed v=N+1</text>
+<polyline points="182,380 182,498" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<text x="214" y="474" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="700" fill="#555" text-anchor="start">loser path, still Writer A</text>
+<rect x="32" y="500" width="208" height="210" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="136.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">Own commit?</text>
+<text x="136.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">read_commit(N+1)</text>
+<text x="136.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">same commit_id:</text>
+<text x="136.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">ours, return N+1</text>
+<rect x="268" y="500" width="208" height="210" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="372.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">Back off</text>
+<text x="372.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">attempts ≥ 100:</text>
+<text x="372.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">raise VersionExists</text>
+<text x="372.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">else sleep random() ×</text>
+<text x="372.0" y="674" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">min(1000 ms,</text>
+<text x="372.0" y="704" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">10 ms·2^(n-1))</text>
+<rect x="504" y="500" width="208" height="210" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="608.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">catch_up</text>
+<text x="608.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">reuse N+1, then GET</text>
+<text x="608.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">N+2, N+3, … to 404</text>
+<text x="608.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">(at most 1000)</text>
+<text x="608.0" y="674" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">replay onto snapshot</text>
+<rect x="740" y="500" width="208" height="210" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="844.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">Txn done?</text>
+<text x="844.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">_skips(new, txn):</text>
+<text x="844.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">every app_id Txn</text>
+<text x="844.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">already at ≥ ours:</text>
+<text x="844.0" y="674" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">return None</text>
+<rect x="976" y="500" width="208" height="210" fill="#fff" stroke="#000" stroke-width="2.5" />
+<text x="1080.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#000" text-anchor="middle">Conflicts</text>
+<text x="1080.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">check(txn, winners)</text>
+<text x="1080.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">each winner, in order</text>
+<text x="1080.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">then check_live: a</text>
+<text x="1080.0" y="674" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">removed file is gone</text>
+<rect x="1212" y="500" width="208" height="210" fill="#DCDFF3" stroke="#000" stroke-width="2.5" />
+<text x="1316.0" y="544" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" fill="#5B6BC0" text-anchor="middle">Rebase</text>
+<text x="1316.0" y="584" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">adopt the new</text>
+<text x="1316.0" y="614" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">snapshot, then retry</text>
+<text x="1316.0" y="644" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="400" fill="#222" text-anchor="middle">at new.version + 1</text>
+<polyline points="240,605.0 266,605.0" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="476,605.0 502,605.0" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="712,605.0 738,605.0" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="948,605.0 974,605.0" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="1184,605.0 1210,605.0" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<polyline points="844.0,710 844.0,750" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="740" y="752" width="208" height="56" fill="#A64BD0" stroke="#000" stroke-width="2.5" />
+<text x="844.0" y="788" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">skipped: None</text>
+<polyline points="1080.0,710 1080.0,750" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="976" y="752" width="208" height="56" fill="#A64BD0" stroke="#000" stroke-width="2.5" />
+<text x="1080.0" y="788" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">raise Conflict</text>
+<polyline points="1316.0,710 1316.0,750" fill="none" stroke="#000" stroke-width="2.5" marker-end="url(#commit-protocol-ah)"/>
+<rect x="1212" y="752" width="208" height="76" fill="#C83E3E" stroke="#5A1010" stroke-width="2" rx="6" stroke-dasharray="5 3"/>
+<text x="1316.0" y="796.65" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="middle"></text>
+<text x="1316.0" y="784" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">put_if_absent(</text>
+<text x="1316.0" y="810" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">new.version+1)</text>
+<text x="728" y="886" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-style="italic" fill="#555" text-anchor="middle"><tspan font-weight="400">two writers, one key: </tspan><tspan font-weight="700">put_if_absent</tspan><tspan font-weight="400"> picks the winner, the loser </tspan><tspan font-weight="700">rebases</tspan><tspan font-weight="400"> or raises </tspan><tspan font-weight="700">Conflict</tspan></text>
+
+</svg></div></body></html>

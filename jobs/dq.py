@@ -108,13 +108,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def c3() -> Row:
         versions = [t.version for _, _, t in ingest()]
-        want = list(range(1, len(versions) + 1))
+        expected = list(range(1, len(versions) + 1))
         held = snap().txns.get(args.app_id)
         return (
             str(len(versions)),
             "-",
             str(held.version if held else 0),
-            versions == want and (held.version if held else 0) == len(versions),
+            versions == expected and (held.version if held else 0) == len(versions),
         )
 
     def c4() -> Row:
