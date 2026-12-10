@@ -1,0 +1,158 @@
+=== run 1
+.                                                                        [100%]
+1 passed in 1.66s
+=== run 2
+.                                                                        [100%]
+1 passed in 2.50s
+=== run 3
+.                                                                        [100%]
+1 passed in 2.51s
+=== run 4
+.                                                                        [100%]
+1 passed in 1.23s
+=== run 5
+.                                                                        [100%]
+1 passed in 1.23s
+=== run 6
+.                                                                        [100%]
+1 passed in 1.20s
+=== run 7
+.                                                                        [100%]
+1 passed in 1.31s
+=== run 8
+.                                                                        [100%]
+1 passed in 1.40s
+=== run 9
+.                                                                        [100%]
+1 passed in 1.49s
+=== run 10
+F
+=================================== FAILURES ===================================
+_____ test_threads_racing_appends_and_deletes_keep_every_invariant[memory] _____
+
+kind = 'memory'
+tmp_path = PosixPath('/tmp/pytest-of-user/pytest-1283/test_threads_racing_appends_an0')
+
+    @pytest.mark.timeout(120)
+    @pytest.mark.parametrize("kind", ["memory", "local"])
+    def test_threads_racing_appends_and_deletes_keep_every_invariant(kind: str, tmp_path: Path) -> None:
+        store = make_store(kind, tmp_path)
+        journal, tables = race(
+            new_table(store),
+            appenders=4,
+            appends_each=25,
+            deleters=2,
+            deletes_each=5,
+            maintainers=1,
+            maintain_every_s=0.05,
+        )
+        seen = observe(store, ROOT)
+        verify(seen, journal)
+        verify_checkpoints(store, ROOT, seen)
+        assert len(acked(journal, "append")) == 100
+        assert acked(journal, "delete")
+>       assert acked(journal, "compact")
+E       AssertionError: assert []
+E        +  where [] = acked([Op(writer='a0', kind='append', outcome='acked', version=2, rows=('a0-0-0', 'a0-0-1'), buckets=(), isolation='write_se...ind='append', outcome='acked', version=22, rows=('a0-5-0', 'a0-5-1'), buckets=(), isolation='write_serializable'), ...], 'compact')
+
+tests/chaos/test_concurrent_writers.py:40: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  lakelog.checkpoint:log.py:36 checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+=========================== short test summary info ============================
+FAILED tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant[memory]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 1.76s
+=== run 11
+.                                                                        [100%]
+1 passed in 1.32s
+=== run 12
+.                                                                        [100%]
+1 passed in 1.17s
+=== run 13
+.                                                                        [100%]
+1 passed in 1.27s
+=== run 14
+.                                                                        [100%]
+1 passed in 1.47s
+=== run 15
+.                                                                        [100%]
+1 passed in 1.22s
+=== run 16
+.                                                                        [100%]
+1 passed in 1.09s
+=== run 17
+.                                                                        [100%]
+1 passed in 1.56s
+=== run 18
+.                                                                        [100%]
+1 passed in 1.42s
+=== run 19
+.                                                                        [100%]
+1 passed in 1.28s
+=== run 20
+.                                                                        [100%]
+1 passed in 1.19s
+=== run 21
+.                                                                        [100%]
+1 passed in 1.48s
+=== run 22
+F
+=================================== FAILURES ===================================
+_____ test_threads_racing_appends_and_deletes_keep_every_invariant[memory] _____
+
+kind = 'memory'
+tmp_path = PosixPath('/tmp/pytest-of-user/pytest-1295/test_threads_racing_appends_an0')
+
+    @pytest.mark.timeout(120)
+    @pytest.mark.parametrize("kind", ["memory", "local"])
+    def test_threads_racing_appends_and_deletes_keep_every_invariant(kind: str, tmp_path: Path) -> None:
+        store = make_store(kind, tmp_path)
+        journal, tables = race(
+            new_table(store),
+            appenders=4,
+            appends_each=25,
+            deleters=2,
+            deletes_each=5,
+            maintainers=1,
+            maintain_every_s=0.05,
+        )
+        seen = observe(store, ROOT)
+        verify(seen, journal)
+        verify_checkpoints(store, ROOT, seen)
+        assert len(acked(journal, "append")) == 100
+        assert acked(journal, "delete")
+>       assert acked(journal, "compact")
+E       AssertionError: assert []
+E        +  where [] = acked([Op(writer='a0', kind='append', outcome='acked', version=14, rows=('a0-0-0', 'a0-0-1'), buckets=(), isolation='write_s...ind='append', outcome='acked', version=30, rows=('a0-5-0', 'a0-5-1'), buckets=(), isolation='write_serializable'), ...], 'compact')
+
+tests/chaos/test_concurrent_writers.py:40: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  lakelog.checkpoint:log.py:36 checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+=========================== short test summary info ============================
+FAILED tests/chaos/test_concurrent_writers.py::test_threads_racing_appends_and_deletes_keep_every_invariant[memory]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 1.68s
+=== run 23
+.                                                                        [100%]
+1 passed in 1.16s
+=== run 24
+.                                                                        [100%]
+1 passed in 1.40s
+=== run 25
+.                                                                        [100%]
+1 passed in 1.18s
+=== run 26
+.                                                                        [100%]
+1 passed in 1.43s
+=== run 27
+.                                                                        [100%]
+1 passed in 1.17s
+=== run 28
+.                                                                        [100%]
+1 passed in 1.29s
+=== run 29
+.                                                                        [100%]
+1 passed in 1.21s
+=== run 30
+.                                                                        [100%]
+1 passed in 1.48s

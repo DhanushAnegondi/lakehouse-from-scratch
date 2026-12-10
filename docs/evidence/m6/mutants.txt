@@ -1,0 +1,157 @@
+code under test:
+/tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/__init__.py
+/tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/faults.py
+
+BASELINE on the copy: exit 0
+29 passed in 36.24s
+
+=== M1a local put_if_absent publishes with replace, not link
+    src/lakelog/store.py: 'self._write(key, data, os.link)' -> 'self._write(key, data, os.replace)'
+    tests: -k 'mode_1 and local'
+    KILLED
+    E   AssertionError: O3: two ops acked at v1: Op(writer='w0', kind='append', outcome='acked', version=1, rows=('w0-0-0', 'w0-0-1'), buckets=(), isolation='write_serializable'), Op(writer='w1', kind='append', outcome='acked', version=1, rows=('w1-0-0', 'w1-0-1'), buckets=(), isolation='write_serializable')
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/oracle.py:75: AssertionError: O3: two ops acked at v1: Op(writer='w0', kind='append', outcome='acked', version=1, rows=('w0-0-0', 'w0-0-1'), buckets=(), isolation='write_serializable'), Op(writer='w1', kind='append', outcome='acked', version=1, rows=('w1-0-0', 'w1-0-1'), buckets=(), isolation='write_serializable')
+    FAILED tests/chaos/test_faults.py::test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen_get_412_then_land_later[local]
+    1 failed, 28 deselected in 0.54s
+=== M1b S3 put_if_absent drops If-None-Match
+    src/lakelog/store.py: ', Body=data, IfNoneMatch="*")' -> ', Body=data)'
+    tests: -k 'mode_1 and s3'
+    KILLED
+    E   AssertionError: O3: two ops acked at v1: Op(writer='w0', kind='append', outcome='acked', version=1, rows=('w0-0-0', 'w0-0-1'), buckets=(), isolation='write_serializable'), Op(writer='w1', kind='append', outcome='acked', version=1, rows=('w1-0-0', 'w1-0-1'), buckets=(), isolation='write_serializable')
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/oracle.py:75: AssertionError: O3: two ops acked at v1: Op(writer='w0', kind='append', outcome='acked', version=1, rows=('w0-0-0', 'w0-0-1'), buckets=(), isolation='write_serializable'), Op(writer='w1', kind='append', outcome='acked', version=1, rows=('w1-0-0', 'w1-0-1'), buckets=(), isolation='write_serializable')
+    FAILED tests/chaos/test_faults.py::test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen_get_412_then_land_later[s3]
+    1 failed, 28 deselected in 1.88s
+=== M2 vacuum ignores retention
+    src/lakelog/table.py: 'if stamp < cutoff:' -> 'if True:'
+    tests: -k 'mode_2'
+    KILLED
+    E   AssertionError: assert [('t/data/1e5...t', 'orphan')] == []
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:105: AssertionError: assert [('t/data/1e5...t', 'orphan')] == []
+    E   AssertionError: assert [('t/data/694...t', 'orphan')] == []
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:105: AssertionError: assert [('t/data/694...t', 'orphan')] == []
+    FAILED tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[local]
+    FAILED tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[s3]
+    2 failed, 27 deselected in 1.40s
+=== M3 conflict check skips delete-delete
+    src/lakelog/conflict.py: 'if path in removing:' -> 'if False:'
+    tests: -k 'mode_3'
+    KILLED
+    E   AssertionError: assert ('ConcurrentD...04b3.parquet') == ('ConcurrentD...04b3.parquet')
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:126: AssertionError: assert ('ConcurrentD...04b3.parquet') == ('ConcurrentD...04b3.parquet')
+    E   AssertionError: assert ('ConcurrentD...59d0.parquet') == ('ConcurrentD...59d0.parquet')
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:126: AssertionError: assert ('ConcurrentD...59d0.parquet') == ('ConcurrentD...59d0.parquet')
+    FAILED tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[local]
+    FAILED tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[s3]
+    2 failed, 27 deselected in 0.69s
+=== M4 pointer is written before the checkpoint
+    src/lakelog/log.py: 'store.put(checkpoint_key(root, snap.version), data)\n    store.put(poin' -> 'store.put(pointer_key(root), json.dumps({"version": snap.version}, sep'
+    tests: -k 'mode_4'
+    KILLED
+    E   AssertionError: assert {'version': 10} == {'version': 5}
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:150: AssertionError: assert {'version': 10} == {'version': 5}
+    E   AssertionError: assert {'version': 10} == {'version': 5}
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:150: AssertionError: assert {'version': 10} == {'version': 5}
+    E   AssertionError: assert {'version': 10} == {'version': 5}
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:150: AssertionError: assert {'version': 10} == {'version': 5}
+    E   AssertionError: assert {'version': 10} == {'version': 5}
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:150: AssertionError: assert {'version': 10} == {'version': 5}
+    E   AssertionError: assert {'version': 10} == {'version': 5}
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:150: AssertionError: assert {'version': 10} == {'version': 5}
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-before]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-mid]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-after]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-before]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-after]
+    5 failed, 24 deselected in 3.10s
+=== M5 commit stamps the raw clock
+    src/lakelog/commit.py: 'max(clock(), read.timestamp_ms + 1)' -> 'clock()'
+    tests: -k 'mode_5'
+    KILLED
+    E   lakelog.errors.CorruptTable: version 2: timestamp 1700000000000 is not after 1700000600000
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/replay.py:28: lakelog.errors.CorruptTable: version 2: timestamp 1700000000000 is not after 1700000600000
+    E   lakelog.errors.CorruptTable: version 2: timestamp 1700000000000 is not after 1700000600000
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/replay.py:28: lakelog.errors.CorruptTable: version 2: timestamp 1700000000000 is not after 1700000600000
+    E   lakelog.errors.CorruptTable: version 1: timestamp 1796920604667 is not after 1796921204631
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/replay.py:28: lakelog.errors.CorruptTable: version 1: timestamp 1796920604667 is not after 1796921204631
+    E   lakelog.errors.CorruptTable: version 1: timestamp 1796920604829 is not after 1796921204707
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/replay.py:28: lakelog.errors.CorruptTable: version 1: timestamp 1796920604829 is not after 1796921204707
+    FAILED tests/chaos/test_faults.py::test_mode_5_a_writer_ten_minutes_behind_is_stamped_previous_plus_1_ms_and_as_of_stays_monotonic[local]
+    FAILED tests/chaos/test_faults.py::test_mode_5_a_writer_ten_minutes_behind_is_stamped_previous_plus_1_ms_and_as_of_stays_monotonic[s3]
+    FAILED tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[local]
+    FAILED tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[s3]
+    4 failed, 25 deselected in 0.75s
+=== M6 a committed txn is never found
+    src/lakelog/commit.py: 'if found and len(found) < len(txns):' -> 'found = []\n    if found and len(found) < len(txns):'
+    tests: -k 'mode_6 or mode_7'
+    KILLED
+    E   assert 3 == None
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:221: assert 3 == None
+    E   assert 3 == None
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:221: assert 3 == None
+    E   assert 3 is None
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:244: assert 3 is None
+    E   assert 3 == None
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:275: assert 3 == None
+    E   assert 3 == None
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:275: assert 3 == None
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-after]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[s3-after]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_while_minio_answers_its_commit_put_has_committed_and_its_rerun_skips
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-local]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-s3]
+    5 failed, 9 passed, 15 deselected in 4.32s
+=== M7 own write is not recognised by commit_id
+    src/lakelog/commit.py: 'if lost.info.commit_id == commit_id:' -> 'if False:'
+    tests: -k 'mode_7'
+    KILLED
+    E   ValueError: cannot add 'data/6a54c60c16474dd2b5a10f7026e219cd.parquet': it is already a live file
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/commit.py:70: ValueError: cannot add 'data/6a54c60c16474dd2b5a10f7026e219cd.parquet': it is already a live file
+    E   ValueError: cannot add 'data/52e9379cc0ff4593bbcf178d121309ef.parquet': it is already a live file
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/commit.py:70: ValueError: cannot add 'data/52e9379cc0ff4593bbcf178d121309ef.parquet': it is already a live file
+    E   ValueError: cannot add 'data/73ce8292e3ff4901889547ecc927e952.parquet': it is already a live file
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/src/lakelog/commit.py:70: ValueError: cannot add 'data/73ce8292e3ff4901889547ecc927e952.parquet': it is already a live file
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_put_that_landed_and_then_answers_412_to_the_retry_is_resolved_as_our_own_commit[local]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_put_that_landed_and_then_answers_412_to_the_retry_is_resolved_as_our_own_commit[s3]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_exactly_one_commit[True]
+    3 failed, 5 passed, 21 deselected in 1.37s
+=== M8 helper: the Fault wrapper never fires
+    tests/chaos/faults.py: 'hit = self.part is not None and self.part in key' -> 'hit = False'
+    tests: -k 'mode_2 or mode_3 or mode_4 or mode_6 or mode_7'
+    KILLED
+    E   Failed: DID NOT RAISE ConnectionError
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:270: Failed: DID NOT RAISE ConnectionError
+    E   Failed: DID NOT RAISE ConnectionError
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:270: Failed: DID NOT RAISE ConnectionError
+    FAILED tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[local]
+    FAILED tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[s3]
+    FAILED tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[local]
+    FAILED tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[s3]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-before]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-after]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-before]
+    FAILED tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-after]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-before]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-after]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[s3-before]
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[s3-after]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[before-local]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[before-s3]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-local]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-s3]
+    16 failed, 7 passed, 6 deselected in 7.13s
+=== M9 helper: the proxy never drops
+    tests/chaos/faults.py: 'and self._armed.acquire(blocking=False)' -> 'and False'
+    tests: -k 'minio'
+    KILLED
+    E   AssertionError: 
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:241: AssertionError:
+    E   assert 0 == 1
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:295: assert 0 == 1
+    E   assert 0 == 1
+    /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/mutwork/tests/chaos/test_faults.py:295: assert 0 == 1
+    FAILED tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_while_minio_answers_its_commit_put_has_committed_and_its_rerun_skips
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_exactly_one_commit[True]
+    FAILED tests/chaos/test_faults.py::test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_exactly_one_commit[False]
+    3 failed, 26 deselected in 1.07s
+
+10 of 10 mutants killed

@@ -1,0 +1,14 @@
+from collections import Counter
+from lakelog.store import MemoryStore
+from lakelog.log import load_snapshot
+from tests.chaos.harness import ROOT, acked, new_table, race
+
+for i in range(150):
+    store = MemoryStore()
+    journal, _ = race(new_table(store), appenders=4, appends_each=25, deleters=2, deletes_each=5,
+                      maintainers=1, maintain_every_s=0.05)
+    if not acked(journal, "compact"):
+        snap = load_snapshot(store, ROOT)
+        print(i, "compacts:", [(o.outcome, o.version) for o in journal if o.kind == "compact"],
+              "deletes:", Counter(o.outcome for o in journal if o.kind == "delete"),
+              "live files:", len(snap.files), "top:", snap.version)

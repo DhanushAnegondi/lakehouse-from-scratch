@@ -1,0 +1,138 @@
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+checkpoint pointer_stale: tail from checkpoint 1 passed 100 commits
+4 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+17 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+20 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+22 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+25 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 7, 'nothing': 3}) live files: 0 top: 108
+27 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+28 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+31 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+40 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+41 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+43 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+44 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+46 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+50 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+61 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 8, 'nothing': 2}) live files: 0 top: 109
+70 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+72 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+84 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 4}) live files: 0 top: 107
+91 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+109 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 6, 'nothing': 3, 'conflict': 1}) live files: 0 top: 107
+116 compacts: [('nothing', None), ('conflict', None), ('nothing', None), ('nothing', None)] deletes: Counter({'acked': 8, 'nothing': 2}) live files: 0 top: 109
+120 compacts: [('nothing', None), ('conflict', None), ('nothing', None)] deletes: Counter({'acked': 7, 'nothing': 3}) live files: 0 top: 108

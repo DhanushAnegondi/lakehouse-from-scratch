@@ -158,18 +158,22 @@ def append_in_a_process(args: tuple[str, str, int]) -> list[Op]:
     return run_appender(table, writer, commits, use_txn=False, start=None)
 
 
-def minio_store() -> S3Store:
+def s3_at(bucket: str, endpoint: str | None = None) -> S3Store:
     client = boto3.client(
         "s3",
-        endpoint_url=os.environ.get("LAKELOG_S3_ENDPOINT", "http://localhost:9000"),
+        endpoint_url=endpoint or os.environ.get("LAKELOG_S3_ENDPOINT", "http://localhost:9000"),
         aws_access_key_id="minioadmin",
         aws_secret_access_key="minioadmin",
         region_name="us-east-1",
         config=Config(max_pool_connections=32),
     )
-    bucket = f"chaos-{uuid.uuid4().hex[:12]}"
-    client.create_bucket(Bucket=bucket)
     return S3Store(client, bucket, "lakelog")
+
+
+def minio_store() -> S3Store:
+    store = s3_at(f"chaos-{uuid.uuid4().hex[:12]}")
+    store.client.create_bucket(Bucket=store.bucket)
+    return store
 
 
 def new_table(store: ObjectStore) -> Callable[[], Table]:
