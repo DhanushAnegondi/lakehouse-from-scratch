@@ -48,19 +48,70 @@ def test_a_cold_latest_load_reads_pointer_checkpoint_and_tail_with_no_list(store
 
 
 @pytest.mark.parametrize(
-    ("version", "anchor", "tail"),
-    [(17, 10, range(10, 18)), (20, 20, range(20, 21)), (10, 10, range(10, 11)), (5, None, range(6))],
-    ids=["below-the-latest-checkpoint", "on-a-checkpoint", "on-checkpoint-10", "below-the-first-checkpoint"],
+    ("version", "anchor", "tail", "lists"),
+    [
+        (17, 10, range(10, 18), 1),
+        (20, 20, range(20, 21), 0),
+        (25, 20, range(20, 26), 0),
+        (10, 10, range(10, 11), 1),
+        (5, None, range(6), 1),
+    ],
+    ids=[
+        "below-the-pointer",
+        "on-the-pointer",
+        "above-the-pointer",
+        "on-an-older-checkpoint",
+        "below-every-checkpoint",
+    ],
 )
-def test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer(
-    store: ObjectStore, version: int, anchor: int | None, tail: range
+def test_a_pinned_load_anchors_on_the_pointer_within_stale_else_lists_once(
+    store: ObjectStore, version: int, anchor: int | None, tail: range, lists: int
 ) -> None:
     grown(store, 25)
     counted = Requests(store)
     assert load_snapshot(counted, "t", Version(version)) == replayed(store, "t", version)
-    assert counted.lists() == 0
-    expected = ([] if anchor is None else [ckpt_key("t", anchor)]) + logs(*tail)
+    assert counted.lists() == lists
+    expected = [pointer_key("t"), *([] if anchor is None else [ckpt_key("t", anchor)]), *logs(*tail)]
     assert sorted(counted.gets()) == sorted(expected)
+
+
+def checkpointed_at_7_and_23(top: int) -> MemoryStore:
+    store = MemoryStore()
+    put_commit(store, "t", 0, genesis(1000))
+    for v in range(1, top + 1):
+        put_commit(store, "t", v, commit(1000 + v, Add(f"data/{v}", 1)))
+        if v in (7, 23):
+            assert Table.open(store, "t").checkpoint() == v
+    return store
+
+
+@pytest.mark.parametrize(
+    ("version", "anchor", "lists"),
+    [(25, 23, 0), (122, 23, 0), (123, 23, 1), (20, 7, 1), (7, 7, 1), (5, None, 1)],
+    ids=[
+        "above-the-pointer",
+        "stale-minus-one-above",
+        "stale-above",
+        "between",
+        "on-the-older",
+        "below-both",
+    ],
+)
+def test_pinned_load_anchors_on_newest_checkpoint_below(
+    version: int, anchor: int | None, lists: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = checkpointed_at_7_and_23(125)
+    counted = Requests(store)
+    assert load_snapshot(counted, "t", Version(version)) == replayed(store, "t", version)
+    assert counted.lists() == lists
+    start = 0 if anchor is None else anchor
+    expected = [
+        pointer_key("t"),
+        *([] if anchor is None else [ckpt_key("t", anchor)]),
+        *logs(*range(start, version + 1)),
+    ]
+    assert sorted(counted.gets()) == sorted(expected)
+    assert warnings(caplog) == []
 
 
 def ckpt20(edit: Callable[[bytes], bytes]) -> Callable[[ObjectStore], None]:
@@ -274,12 +325,15 @@ def test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_lis
 
 
 @pytest.mark.parametrize(
-    ("damage", "c1_gets"),
-    [(lambda s: s.delete(ckpt_key("t", 20)), 1), (lambda s: s.put(ckpt_key("t", 20), b"torn"), 1)],
+    ("damage", "c20_gets", "warned"),
+    [
+        (lambda s: s.delete(ckpt_key("t", 20)), 0, []),
+        (lambda s: s.put(ckpt_key("t", 20), b"torn"), 1, ["invalid"]),
+    ],
     ids=["deleted", "torn-and-listed"],
 )
 def test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one(
-    damage: Callable[[ObjectStore], None], c1_gets: int, caplog: pytest.LogCaptureFixture
+    damage: Callable[[ObjectStore], None], c20_gets: int, warned: list[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     store = MemoryStore()
     grown(store, 35)
@@ -287,9 +341,9 @@ def test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_on
     counted = Requests(store)
     assert load_snapshot(counted, "t", Version(25)) == replayed(store, "t", 25)
     assert counted.lists() == 1
-    expected = [ckpt_key("t", 20)] * c1_gets + [ckpt_key("t", 10), *logs(*range(10, 26))]
+    expected = [pointer_key("t"), *[ckpt_key("t", 20)] * c20_gets, ckpt_key("t", 10), *logs(*range(10, 26))]
     assert sorted(counted.gets()) == sorted(expected)
-    assert warnings(caplog) == ["invalid"]
+    assert warnings(caplog) == warned
 
 
 def test_a_pinned_load_past_the_latest_with_its_checkpoint_damaged_lists_once() -> None:

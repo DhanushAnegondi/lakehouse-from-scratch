@@ -20,7 +20,7 @@ from lakelog.actions import (
     metadata_from_json,
     metadata_json,
 )
-from lakelog.checkpoint import INTERVAL, SCHEMA, decode_checkpoint, encode_checkpoint
+from lakelog.checkpoint import SCHEMA, decode_checkpoint, encode_checkpoint
 from lakelog.errors import CorruptTable
 from lakelog.replay import replay
 from tests.builders import commit, genesis, log
@@ -83,7 +83,6 @@ def test_the_format_is_the_designed_schema_and_interval() -> None:
     )
     assert SCHEMA.equals(expected)
     assert pq.read_table(pa.BufferReader(DATA)).schema.equals(expected)
-    assert INTERVAL == 10
 
 
 def test_a_checkpoint_decodes_to_the_snapshot_and_commit_id_it_was_encoded_from() -> None:

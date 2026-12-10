@@ -89,6 +89,26 @@ def run_deleter(
     return journal
 
 
+def run_maintainer(table: Table, writer: str, done: threading.Event, every_s: float) -> list[Op]:
+    journal: list[Op] = []
+    while True:
+        last = done.is_set()  # one pass after the writers stop, since every racing pass may lose to a delete
+        for rerun in range(CONFLICT_RERUNS + 1):
+            try:
+                version = table.compact()
+            except Conflict:
+                if rerun < CONFLICT_RERUNS:
+                    continue
+                journal.append(Op(writer, "compact", "conflict"))
+            else:
+                journal.append(Op(writer, "compact", "nothing" if version is None else "acked", version))
+            break
+        table.checkpoint()
+        if last:
+            return journal
+        done.wait(every_s)
+
+
 def race(
     open_table: Callable[[], Table],
     *,
@@ -100,6 +120,8 @@ def race(
     isolation: Isolation = "write_serializable",
     seed: int = 0,
     tag: str = "",
+    maintainers: int = 0,
+    maintain_every_s: float = 2.0,
 ) -> tuple[list[Op], list[Table]]:
     writers = appenders + deleters
     if deleters:  # one row in every bucket, so each deleter's first op has work even before an append lands
@@ -107,7 +129,12 @@ def race(
         open_table().append(pa.table({"id": ids, "bucket": pa.array(range(BUCKETS), pa.int64())}))
     start = threading.Barrier(writers)
     tables = [open_table() for _ in range(writers)]
-    with ThreadPoolExecutor(writers) as pool:
+    done = threading.Event()
+    with ThreadPoolExecutor(writers + maintainers) as pool:
+        keepers = [
+            pool.submit(run_maintainer, open_table(), f"m{tag}{m}", done, maintain_every_s)
+            for m in range(maintainers)
+        ]
         futures = [
             pool.submit(run_appender, tables[w], f"a{tag}{w}", appends_each, w < txn_appenders, start)
             for w in range(appenders)
@@ -117,7 +144,11 @@ def race(
             )
             for d in range(deleters)
         ]
-        journal = [op for f in futures for op in f.result()]
+        try:
+            journal = [op for f in futures for op in f.result()]
+        finally:
+            done.set()
+        journal += [op for f in keepers for op in f.result()]
     return journal, tables
 
 

@@ -192,7 +192,8 @@ def test_delete_where_still_conflicts_when_a_rival_removes_a_file_it_read() -> N
 
 def test_stats_survive_a_checkpoint_and_a_cold_reader_still_prunes() -> None:
     store = MemoryStore()
-    _, paths = grown(store, 10, 30)
+    table, paths = grown(store, 10, 30)
+    assert table.checkpoint() == 10
     assert checkpointed(store) == [10]
     logged = {
         a.path: a.stats

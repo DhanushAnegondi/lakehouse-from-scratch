@@ -1,0 +1,117 @@
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+import pyarrow as pa
+import pytest
+
+from jobs.dq import main
+from jobs.ingest_wikimedia import SCHEMA
+from lakelog.actions import Clock, Txn, wall_ms
+from lakelog.store import LocalStore
+from lakelog.table import Table
+from tests.conftest import FIXTURE_PATH
+from tests.pipeline import APP, LINES, chunk, cursor, local_table
+
+CHECKS = [f"C{i}" for i in range(1, 7)]
+
+
+def ingested(
+    tmp_path: Path,
+    *,
+    clock: Clock = wall_ms,
+    versions: tuple[int, ...] = (1, 2, 3, 4, 5, 6),
+    extra_n: int = 0,
+) -> Path:
+    uri = tmp_path / "wikimedia"
+    table = Table.create(LocalStore(tmp_path), uri.name, SCHEMA, clock=clock)
+    for k, version in enumerate(versions):
+        last = LINES[50 * k + 49]
+        n = 50 + (extra_n if k == len(versions) - 1 else 0)
+        table.append(chunk(k, SCHEMA), Txn(APP, version, cursor(last, n)))
+    return uri
+
+
+def dq(uri: Path, capsys: pytest.CaptureFixture[str], *extra: str) -> tuple[int, dict[str, str]]:
+    code = main(
+        [
+            "--table",
+            str(uri),
+            "--app-id",
+            APP,
+            "--source",
+            f"fixture:{FIXTURE_PATH}",
+            "--max-lag-s",
+            "0",
+            *extra,
+        ]
+    )
+    rows: dict[str, str] = {}
+    for line in capsys.readouterr().out.splitlines():
+        if found := re.search(r"\b(C[1-6])\b", line):
+            rows.setdefault(found.group(1), line.lower())
+    return code, rows
+
+
+def test_dq_passes_on_a_healthy_fixture_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, rows = dq(ingested(tmp_path), capsys)
+    assert code == 0
+    assert sorted(rows) == CHECKS
+    assert not [c for c, line in rows.items() if "fail" in line]
+    assert len(re.findall(r"\b300\b", rows["C1"])) >= 3
+
+
+def test_dq_passes_after_a_compaction(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    uri = ingested(tmp_path)
+    assert local_table(uri).compact() == 7
+    code, rows = dq(uri, capsys)
+    assert code == 0
+    assert "fail" not in rows["C5"]
+
+
+def duplicate_meta_id(tmp_path: Path) -> Path:
+    uri = ingested(tmp_path)
+    local_table(uri).append(pa.Table.from_pylist([LINES[7]], schema=SCHEMA))
+    return uri
+
+
+def fixture_id_deleted(tmp_path: Path) -> Path:
+    uri = ingested(tmp_path)
+    local_table(uri).delete_where([("meta.id", "==", LINES[3]["meta"]["id"])])
+    return uri
+
+
+def live_file_missing(tmp_path: Path) -> Path:
+    uri = ingested(tmp_path)
+    (uri / sorted(local_table(uri).snapshot().files)[0]).unlink()
+    return uri
+
+
+PLANTED: dict[str, tuple[Callable[[Path], Path], str]] = {
+    "duplicate-meta-id": (duplicate_meta_id, "C2"),
+    "fixture-id-deleted": (fixture_id_deleted, "C2"),
+    "txn-version-gap": (lambda p: ingested(p, versions=(1, 2, 3, 5, 6, 7)), "C3"),
+    "batch-claims-one-row-more": (lambda p: ingested(p, extra_n=1), "C4"),
+    "live-file-missing": (live_file_missing, "C1"),
+}
+
+
+@pytest.mark.parametrize(("plant", "check"), PLANTED.values(), ids=PLANTED.keys())
+def test_dq_fails_on_planted_defects(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], plant: Callable[[Path], Path], check: str
+) -> None:
+    code, rows = dq(plant(tmp_path), capsys)
+    assert code == 1
+    assert "fail" in rows[check]
+
+
+def test_dq_flags_a_stale_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    uri = ingested(tmp_path, clock=lambda: wall_ms() - 61_000)
+    code, rows = dq(uri, capsys, "--max-lag-s", "60")
+    assert code == 1
+    assert "fail" in rows["C6"]
+    assert dq(uri, capsys, "--max-lag-s", "900")[0] == 0
+
+
+def test_dq_exits_two_without_a_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert dq(tmp_path / "wikimedia", capsys)[0] == 2

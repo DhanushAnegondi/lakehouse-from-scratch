@@ -8,7 +8,6 @@ from lakelog.actions import Add, Protocol, Remove, Txn, Version, metadata_from_j
 from lakelog.errors import CorruptTable
 from lakelog.replay import Snapshot
 
-INTERVAL = 10
 _i64, _str = pa.int64(), pa.string()
 SCHEMA = pa.schema(
     [

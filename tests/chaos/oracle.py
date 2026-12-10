@@ -8,15 +8,15 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from lakelog.actions import Add, Commit, Metadata, Protocol, Remove, Version
-from lakelog.checkpoint import INTERVAL
 from lakelog.conflict import Isolation
 from lakelog.log import data_key, list_versions, load_snapshot, read_checkpoint, read_commit
 from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
 from lakelog.table import Table
+from tests.checkpoints import checkpointed
 
 Row = Mapping[str, Any]
-Kind = Literal["append", "delete", "evolve"]
+Kind = Literal["append", "delete", "evolve", "compact"]
 Outcome = Literal["acked", "skipped", "nothing", "conflict", "exhausted", "unknown"]
 
 
@@ -97,7 +97,15 @@ def verify(seen: Observed, journal: Sequence[Op]) -> None:
         stale = sorted(r.path for r in rems if r.path not in live)
         assert not stale, f"O4: v{v} removes {stale}, not live in snapshot(v{v - 1})"
         live = (live - {r.path for r in rems}) | {a.path for a in adds}
-        if c.info.operation == "delete":
+        if c.info.operation == "compact":
+            before, after = (
+                Counter(r["id"] for x in rems for r in seen.rows_of[x.path]),
+                Counter(row_ids(adds)),
+            )
+            assert before == after, (
+                f"O5: compact v{v} lost {sorted(before - after)[:5]}, added {sorted(after - before)[:5]}"
+            )
+        elif c.info.operation == "delete":
             deleter = acked.get(v)
             assert deleter is not None, f"O3: delete commit v{v} has no acked delete"
             assert deleter.kind == "delete", f"O3: delete commit v{v} acked as {deleter}"
@@ -156,13 +164,15 @@ def verify_checkpoints(store: ObjectStore, root: str, seen: Observed) -> None:
     def differ(a: Snapshot, b: Snapshot) -> list[str]:
         return sorted(a.files.keys() ^ b.files.keys())[:5]
 
-    fold: Snapshot | None = None
+    folds: list[Snapshot] = []
     for v, c in seen.log:
-        fold = replay([(v, c)], fold)
-        if v % INTERVAL == 0:
-            assert v == 0 or read_checkpoint(store, root, v) is not None, f"O8: no valid checkpoint at v{v}"
-            pinned = load_snapshot(store, root, v)
-            assert pinned == fold, f"O8: load_snapshot({v}) differs from the fold: {differ(pinned, fold)}"
-    assert fold is not None
+        folds.append(replay([(v, c)], folds[-1] if folds else None))
+    for n in range(0, len(folds), 10):
+        pinned = load_snapshot(store, root, Version(n))
+        assert pinned == folds[n], f"O8: load_snapshot({n}) differs from the fold: {differ(pinned, folds[n])}"
     latest = load_snapshot(store, root)
+    fold = folds[-1]
     assert latest == fold, f"O8: a cold latest load differs from fold {fold.version}: {differ(latest, fold)}"
+    for at in checkpointed(store, root):
+        found = read_checkpoint(store, root, Version(at))
+        assert found == folds[at], f"O8: checkpoint {at} differs: {found and differ(found, folds[at])}"

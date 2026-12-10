@@ -1,0 +1,383 @@
+import argparse
+import hashlib
+import http.client
+import json
+import logging
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Protocol
+
+import pyarrow as pa
+
+from jobs.common import setup_logging, store_at
+from lakelog.actions import Txn, Version, wall_ms
+from lakelog.errors import NotFound, SchemaMismatch
+from lakelog.stats import Filter, may_match, resolve
+from lakelog.store import ObjectStore
+from lakelog.table import Table
+
+URL = "https://stream.wikimedia.org/v2/stream/recentchange"
+FIXTURE = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "recentchange.jsonl"
+HOUR_MS = 3_600_000
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+PAIR = pa.struct([pa.field("old", pa.int64()), pa.field("new", pa.int64())])
+META = pa.struct(
+    [
+        pa.field("id", pa.string(), nullable=False),
+        pa.field("dt", pa.string(), nullable=False),
+        pa.field("offset", pa.int64()),
+        pa.field("partition", pa.int64()),
+    ]
+)
+SCHEMA = pa.schema(
+    [
+        pa.field("meta", META, nullable=False),
+        pa.field("id", pa.int64()),
+        pa.field("type", pa.string()),
+        pa.field("namespace", pa.int64()),
+        pa.field("title", pa.string()),
+        pa.field("wiki", pa.string()),
+        pa.field("bot", pa.bool_()),
+        pa.field("minor", pa.bool_()),
+        pa.field("length", PAIR),
+        pa.field("revision", PAIR),
+        pa.field("timestamp", pa.int64()),
+        pa.field("server_name", pa.string()),
+        pa.field("user_hash", pa.string()),
+        pa.field("_cursor", pa.string()),
+    ]
+)
+logger = logging.getLogger("lakelog.ingest")
+
+Event = tuple[str, dict[str, Any]]
+
+
+class SourceGap(Exception):
+    pass
+
+
+class SourceRefused(Exception):
+    pass
+
+
+class DropBreaker(Exception):
+    pass
+
+
+class Source(Protocol):
+    def events(self, cursor: str | None) -> Iterator[Event]: ...
+
+
+def normal_dt(dt: Any) -> str | None:
+    try:
+        parsed = datetime.fromisoformat(dt) if isinstance(dt, str) else None
+    except ValueError:
+        return None
+    if parsed is None or parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def dt_ms(event: dict[str, Any]) -> int | None:
+    meta = event.get("meta")
+    dt = normal_dt(meta.get("dt")) if isinstance(meta, dict) else None
+    return None if dt is None else (datetime.fromisoformat(dt) - EPOCH) // timedelta(milliseconds=1)
+
+
+def cursor_ms(sse_id: str) -> int | None:
+    stamps = [int(e["timestamp"]) for e in json.loads(sse_id) if "timestamp" in e]
+    return min(stamps) if stamps else None
+
+
+def rewind(sse_id: str, lookback_ms: int) -> str:
+    entries = [
+        e | {"timestamp": int(e["timestamp"]) - lookback_ms} if "timestamp" in e else e
+        for e in json.loads(sse_id)
+    ]
+    return json.dumps(entries, separators=(",", ":"))
+
+
+def _fits(value: Any, kind: pa.DataType, nullable: bool) -> bool:
+    if value is None:
+        return nullable
+    if pa.types.is_struct(kind):
+        return isinstance(value, dict) and all(_fits(value.get(f.name), f.type, f.nullable) for f in kind)
+    if pa.types.is_int64(kind):
+        return type(value) is int and -(2**63) <= value < 2**63
+    if pa.types.is_string(kind):
+        return isinstance(value, str) and not any("\ud800" <= c <= "\udfff" for c in value)
+    return type(value) is bool
+
+
+def _pair(value: Any) -> Any:
+    value = value or {}
+    return {"old": value.get("old"), "new": value.get("new")} if isinstance(value, dict) else value
+
+
+def _hash(user: Any) -> Any:
+    return hashlib.sha256(user.encode()).hexdigest()[:12] if isinstance(user, str) else user
+
+
+def clean(raw: dict[str, Any], sse_id: str) -> dict[str, Any] | None:
+    meta = raw.get("meta") if isinstance(raw, dict) else None
+    if not isinstance(meta, dict) or meta.get("domain") == "canary":
+        return None
+    row = {k: raw.get(k) for k in SCHEMA.names} | {
+        "meta": {"id": meta.get("id"), "dt": normal_dt(meta.get("dt"))}
+        | {k: meta.get(k) for k in ("offset", "partition")},
+        "length": _pair(raw.get("length")),
+        "revision": _pair(raw.get("revision")),
+        "user_hash": _hash(raw["user"]) if "user" in raw else raw.get("user_hash"),
+        "_cursor": sse_id,
+    }
+    return row if all(_fits(row[f.name], f.type, f.nullable) for f in SCHEMA) else None
+
+
+class FixtureSource:
+    def __init__(self, path: Path, lookback_ms: int) -> None:
+        self.path, self.lookback_ms = Path(path), lookback_ms
+
+    def events(self, cursor: str | None) -> Iterator[Event]:
+        lines = [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
+        start = 0
+        if cursor is not None and (since := cursor_ms(cursor)) is not None:
+            threshold = since - self.lookback_ms
+            start = next(
+                (i for i, line in enumerate(lines) if (ms := dt_ms(line)) is not None and ms >= threshold),
+                len(lines),
+            )
+        for line in lines[start:]:
+            yield line["_cursor"], line
+
+
+def _frames(response: Any) -> Iterator[Event]:
+    sse_id: str | None = None
+    data: list[str] = []
+    while raw := response.readline():
+        line = raw.decode(errors="replace").rstrip("\r\n")
+        if line.startswith("id:"):
+            sse_id = line[3:].removeprefix(" ")
+        elif line.startswith("data:"):
+            data.append(line[5:].removeprefix(" "))
+        elif not line:
+            if data and sse_id is not None:
+                try:
+                    found = json.loads("\n".join(data))
+                except ValueError:
+                    found = {}
+                yield sse_id, found if isinstance(found, dict) else {}
+            data = []
+
+
+class SseSource:
+    def __init__(
+        self,
+        contact: str,
+        *,
+        lookback_ms: int = 5000,
+        accept_gap: bool = False,
+        since: str | None = None,
+        opener: Callable[..., Any] = urllib.request.urlopen,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.agent = (
+            f"lakelog-ingest/0.1 ({contact}) python-urllib/{sys.version_info[0]}.{sys.version_info[1]}"
+        )
+        self.lookback_ms, self.accept_gap, self.since = lookback_ms, accept_gap, since
+        self.opener, self.sleep = opener, sleep
+
+    def events(self, cursor: str | None) -> Iterator[Event]:
+        last, pause = cursor, 1.0
+        while True:
+            try:
+                with self.opener(self._request(last), timeout=60) as response:
+                    resumed = last
+                    for sse_id, found in _frames(response):
+                        if resumed is not None:
+                            self._check_gap(resumed, found)
+                            resumed = None
+                        last, pause = sse_id, 1.0
+                        yield sse_id, found
+                reason = "eof"
+            except urllib.error.HTTPError as e:
+                if e.code != 429 and e.code < 500:
+                    raise SourceRefused(f"HTTP {e.code} from {URL}") from e
+                reason = f"HTTP {e.code}"
+            except (OSError, http.client.HTTPException) as e:
+                reason = repr(e)
+            logger.info(
+                "reconnect", extra={"lakelog": {"outcome": "reconnect", "reason": reason, "pause_s": pause}}
+            )
+            self.sleep(pause)
+            pause = min(60.0, pause * 2)
+
+    def _request(self, last: str | None) -> urllib.request.Request:
+        headers = {"User-Agent": self.agent, "Accept": "text/event-stream"}
+        query = ""
+        if last is not None:
+            headers["Last-Event-ID"] = rewind(last, self.lookback_ms)
+        elif self.since:
+            query = "?" + urllib.parse.urlencode({"since": self.since})
+        return urllib.request.Request(URL + query, headers=headers)
+
+    def _check_gap(self, cursor: str, first: dict[str, Any]) -> None:
+        since, seen = cursor_ms(cursor), dt_ms(first)
+        if since is None or seen is None or seen - since <= HOUR_MS:
+            return
+        gap = {"outcome": "source_gap", "cursor_ms": since, "first_event_ms": seen}
+        logger.warning("source_gap: first event %d ms after the cursor", seen - since, extra={"lakelog": gap})
+        if not self.accept_gap:
+            raise SourceGap(f"first event {seen - since} ms after the cursor; rerun with --accept-gap")
+
+
+def _batches(
+    events: Iterator[Event], size: int, seconds: float, clock: Callable[[], float]
+) -> Iterator[list[Event]]:
+    batch: list[Event] = []
+    started = 0.0
+    for found in events:
+        now = clock()
+        if batch and now - started >= seconds:
+            yield batch
+            batch = []
+        if not batch:
+            started = now
+        batch.append(found)
+        if len(batch) >= size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
+
+
+def _commit(table: Table, app_id: str, version: int, batch: list[Event]) -> Version | None:
+    rows: dict[str, dict[str, Any]] = {}
+    dup = drop = 0
+    for sse_id, raw in batch:
+        row = clean(raw, sse_id)
+        if row is None:
+            drop += 1
+        elif row["meta"]["id"] in rows:
+            dup += 1
+        else:
+            rows[row["meta"]["id"]] = row
+    if len(batch) >= 100 and drop > 0.1 * len(batch):
+        raise DropBreaker(f"{drop} of {len(batch)} events dropped in batch {version}")
+    probe_files = 0
+    if rows:
+        probe: Filter = [
+            ("meta.dt", ">=", min(r["meta"]["dt"] for r in rows.values())),
+            ("meta.id", "in", list(rows)),
+        ]
+        snap = table.snapshot()
+        terms = resolve(probe, snap.metadata.schema)
+        probe_files = sum(may_match(add.stats, terms) for add in snap.files.values())
+        for meta in table.scan(filter=probe).column("meta").to_pylist():
+            dup += rows.pop(meta["id"], None) is not None
+    cursor = json.dumps(
+        {"id": batch[-1][0], "n": len(batch), "dup": dup, "drop": drop}, separators=(",", ":")
+    )
+    landed = table.append(
+        pa.Table.from_pylist(list(rows.values()), schema=SCHEMA), Txn(app_id, version, cursor)
+    )
+    newest = max((dt_ms(r) or 0 for r in rows.values()), default=None)
+    record = {
+        "app_id": app_id,
+        "batch": version,
+        "version": landed,
+        "n": len(batch),
+        "dup": dup,
+        "drop": drop,
+        "rows": len(rows),
+        "probe_files": probe_files,
+        "lag_ms": None if newest is None else wall_ms() - newest,
+        "outcome": "committed" if landed is not None else "skipped",
+    }
+    logger.info("batch %s", record["outcome"], extra={"lakelog": record})
+    return landed
+
+
+def ingest(
+    store: ObjectStore,
+    root: str,
+    source: Source,
+    *,
+    app_id: str,
+    batch_events: int = 500,
+    batch_seconds: float = 10.0,
+    max_batches: int = 0,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    try:
+        table = Table.open(store, root)
+    except NotFound:
+        table = Table.create(store, root, SCHEMA)
+    committed = 0
+    while True:
+        txn = table.snapshot().txns.get(app_id)
+        version = txn.version if txn else 0
+        cursor = json.loads(txn.cursor)["id"] if txn and txn.cursor else None
+        for batch in _batches(source.events(cursor), batch_events, batch_seconds, clock):
+            if _commit(table, app_id, version + 1, batch) is None:
+                break
+            version, committed = version + 1, committed + 1
+            if committed == max_batches:
+                return
+        else:
+            return
+
+
+def _source(spec: str, args: argparse.Namespace) -> Source:
+    kind, _, path = spec.partition(":")
+    if kind == "fixture":
+        return FixtureSource(Path(path) if path else FIXTURE, args.lookback_ms)
+    contact = args.contact or os.environ.get("LAKELOG_CONTACT")
+    if kind != "live" or path or not contact:
+        raise ValueError(f"--source {spec!r}: use live (with --contact or LAKELOG_CONTACT) or fixture[:path]")
+    return SseSource(contact, lookback_ms=args.lookback_ms, accept_gap=args.accept_gap, since=args.since)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="jobs.ingest_wikimedia")
+    parser.add_argument("--table", default="data/wikimedia")
+    parser.add_argument("--app-id", default="wikimedia-recentchange")
+    parser.add_argument("--source", default="live")
+    parser.add_argument("--batch-events", type=int, default=500)
+    parser.add_argument("--batch-seconds", type=float, default=10.0)
+    parser.add_argument("--max-batches", type=int, default=0)
+    parser.add_argument("--since")
+    parser.add_argument("--lookback-ms", type=int, default=5000)
+    parser.add_argument("--accept-gap", action="store_true")
+    parser.add_argument("--contact")
+    args = parser.parse_args(argv)
+    setup_logging()
+    try:
+        source = _source(args.source, args)
+        store, root = store_at(args.table)
+        ingest(
+            store,
+            root,
+            source,
+            app_id=args.app_id,
+            batch_events=args.batch_events,
+            batch_seconds=args.batch_seconds,
+            max_batches=args.max_batches,
+        )
+    except (ValueError, SourceRefused, DropBreaker, SchemaMismatch, SourceGap) as e:
+        logger.error("ingest stopped: %r", e, extra={"lakelog": {"outcome": "stopped", "error": repr(e)}})
+        return 2
+    except Exception as e:
+        logger.exception("ingest failed: %r", e, extra={"lakelog": {"outcome": "failed", "error": repr(e)}})
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
