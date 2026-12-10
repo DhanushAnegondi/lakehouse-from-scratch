@@ -54,3 +54,23 @@
 - Neon M4 (two runs hit the quota first): APPROVE WITH CHANGES. Fixes abf86ae: corrupt-file projection raises CorruptTable; filter rejects
   bytes and surrogates; O6 positive test; bool ordering in the property. The orchestrator regenerated the green evidence from a real make
   check (948), because the agent had typed it.
+- Merged M4 to main (247c98e). Push 403.
+- M5 started on m5-pipeline: workflow wf_3165174f-9d5 (one-page design and Fable review; RED tests; T50 ingest including a live
+  Wikimedia smoke; T51+T60 maintain unit, which removes the committer checkpoint hook per D-032; T52 dq (Sonnet); one Fable verify lens).
+- wf_3165174f-9d5 finished (9 agents, 1.5M tokens, 3 h 28 min). The design review found a BLOCKING premise error: the live SSE resume skips
+  events. It was fixed with a 5 s lookback plus dedupe (D-033). Commits 34fbdfd, 5dc9f94, 1667687, 613fb36. make check 1043; make it 36.
+  Verify: 4 should-fix fixed (dq missed lost rows; dq mutants survived; the cursor could move backward; poison events were retried forever).
+- Running make chaos on M5 and the Neon M5 review.
+- Neon M5 on 613fb36: APPROVE WITH CHANGES, 2 blocking:
+  - B1: a multi-DC SSE cursor with min() gives a false SourceGap and an active-DC regression;
+  - B2: checkpoint() never repairs a corrupt pointed checkpoint.
+  Also 2 should-fix, 3 nits. Saved to docs/evidence/m5/review-code-neon.md.
+- Fix workflow wf_f18e7f1a-4c6 runs in an isolated worktree, because chaos is using the shared checkout. It covers the Neon items plus 5
+  verify leftovers (L-011 guard test, 5xx reconnect, surrogate drop, compact boundary, narrower exit 2), then a Fable re-verify.
+- Fable re-verify of the Neon M5 fixes (cae6e68, worktree branch): APPROVE. 1077 passed, repros fixed, 17/17 mutants caught.
+- make chaos on 613fb36 was KILLED at its 60-min background limit after 1 of 6 tests (M4 took 35 min for all 6). Profiling a
+  scaled-down race by phase (race / verify / O8, with and without the new maintainer actor) to find the cost before changing anything.
+- Profile (scratchpad m5-chaos-prof/prof.py), 16 writers, LocalStore. The race is linear (~0.5 s per append each); O8 was quadratic
+  (12 s at 60, 44-56 s at 150, up to 300k GETs). O8 now samples checkpoints, checkpoints+1 and 20 even versions: 4.5 s at 150. Unit tests
+  updated (regex accepts the earlier detection point); the mutation "no pinned loads" is still caught. L-013.
+- Fast-forwarded the fix branch cae6e68 into m5-pipeline and removed the worktree.

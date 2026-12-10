@@ -247,7 +247,7 @@ def test_o8_a_checkpoint_at_a_multiple_of_k_missing_an_add_fails() -> None:
 
 def test_o8_a_latest_load_from_a_pointed_checkpoint_missing_an_add_fails() -> None:
     h = twelve_appends_checkpointed_at(11, dropped=1)
-    with pytest.raises(AssertionError, match=r"O8: a cold latest load.*data/f0"):
+    with pytest.raises(AssertionError, match=r"O8: (a cold latest load|load_snapshot\(11\)).*data/f0"):
         verify_checkpoints(h.store, ROOT, h.seen())
 
 
@@ -267,7 +267,7 @@ def test_o8_a_listed_checkpoint_no_checked_load_reads_missing_an_add_fails() -> 
     write_checkpoint(h.store, ROOT, dataclasses.replace(snap, files=MappingProxyType(files)), "c7")
     write_checkpoint(h.store, ROOT, replay(h.seen().log[:9]), "c8")
     write_checkpoint(h.store, ROOT, replay(h.seen().log[:12]), "c11")
-    with pytest.raises(AssertionError, match=r"O8: checkpoint 7 .*data/f0"):
+    with pytest.raises(AssertionError, match=r"O8: (checkpoint 7|load_snapshot\(7\)) .*data/f0"):
         verify_checkpoints(h.store, ROOT, h.seen())
 
 

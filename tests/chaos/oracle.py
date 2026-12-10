@@ -167,7 +167,11 @@ def verify_checkpoints(store: ObjectStore, root: str, seen: Observed) -> None:
     folds: list[Snapshot] = []
     for v, c in seen.log:
         folds.append(replay([(v, c)], folds[-1] if folds else None))
-    for n in range(0, len(folds), 10):
+    # Pinned loads on and just past each checkpoint plus 20 evenly spaced versions. Every 10th version is
+    # quadratic once checkpoints come only from maintain: each load replays from its anchor (L-013).
+    anchors = checkpointed(store, root)
+    sample = {0, *anchors, *(c + 1 for c in anchors), *range(0, len(folds), max(1, len(folds) // 20))}
+    for n in sorted(v for v in sample if v < len(folds)):
         pinned = load_snapshot(store, root, Version(n))
         assert pinned == folds[n], f"O8: load_snapshot({n}) differs from the fold: {differ(pinned, folds[n])}"
     latest = load_snapshot(store, root)

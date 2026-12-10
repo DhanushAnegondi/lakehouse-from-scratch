@@ -2,6 +2,24 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-033 (2026-12-10) M5 pipeline design: crash-only ingest with a resume lookback, maintain owns checkpoints, retention vacuum
+Source: docs/design/05-pipeline.md (approved after one Fable review), workflow wf_3165174f-9d5.
+- **The live resume skips events (Fable, measured live).** The SSE id is the delivered event's Kafka timestamp + 1 ms, and the server
+  restarts at the first event with dt >= that timestamp. Same-millisecond siblings and late events after the cut are never sent, and
+  nothing is redelivered (8 of 8 live cuts lost the sibling). Pick: every resume rewinds the id by L = 5000 ms (`--lookback-ms`), and
+  dedupe drops the repeats: first copy wins inside a batch, and a table probe `scan(filter=[meta.dt >= min, meta.id in ids])` covers
+  repeats across batches. The FixtureSource models the measured rule.
+- Txn(app_id, version = batch counter, cursor = JSON {id, n, dup, drop}). The cursor never moves backward. A second skipped append in one
+  process life raises ConcurrentTransaction, so a twin writer stops.
+- Crash-only: exit 1 lets the runbook loop restart; exit 2 (refused, drop breaker, schema mismatch, source gap > 1 h) stops and calls a human.
+- maintain = compact -> checkpoint (cold load; the committer hook is gone, D-032, which closes D-029) -> vacuum (retention 7 days, floor 1 h;
+  tombstones aged by removal stamp, orphans by mtime; `.lakelog-tmp` sweep). `_log/` is never vacuumed. Run maintain every 10 minutes.
+- dq C1-C6: scan == DuckDB == sum(num_records); meta.id unique; Txn contiguity; consumed = written + dup + drop per batch; compaction
+  conserves rows; freshness.
+- Open, with a trigger: tombstones never expire, so checkpoints grow about 0.3 MB a day. When a checkpoint passes 8 MB, design
+  tombstone expiry and checkpoint cleanup.
+- Reversible: yes. Decided by: data-architect plus the Fable review.
+
 ## D-032 (2026-12-10) M4 stats trip ADR-003's reverse trigger: checkpoints move to the maintain job in M5 (option B)
 - Context: With stats on every Add (~892 B), the checkpoint at 10k files grows from 198 KB to 1.72 MB and takes 77.6 ms to build instead
   of 22.5 ms. The committer hook then costs about 31% of commit latency on MinIO (T41 build, docs/evidence/m4/perf.txt), over the 25% trigger.
