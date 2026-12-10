@@ -524,7 +524,7 @@ def main() -> int:
     started = datetime.now(UTC)
     # Read before the run: the tree or the load can change while it runs.
     hw, sha = hardware(), git("rev-parse", "--short", "HEAD")
-    dirty = bool(git("status", "--porcelain", "--", "src", "bench"))
+    dirty = bool(git("status", "--porcelain", "--untracked-files=no", "--", "src", "bench"))
     results: Json = dict(commit_latency={}, snapshot_load={}, conflict_rate={}, checkpoint_cost={})
     for name in stores:
         with open_store(name) as store:
