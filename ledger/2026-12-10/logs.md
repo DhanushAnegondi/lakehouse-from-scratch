@@ -40,3 +40,17 @@
   from M4 on.
 - Running make it and make chaos with O8 on 8699be6.
 - Gates at 8699be6: make it 33 passed; make chaos 6 passed in 29 min 08 s with O8 (docs/evidence/m3/chaos-o8.txt). Merged M3 to main.
+- make check on main after the M3 merge: green. Push: 403 again (E-005).
+- M4 started on m4-schema-stats with the trimmed loop (PLAN section 10, D-030): workflow wf_833089f5-c43 (one-page design, Fable review,
+  fold, RED tests, T40 build, T41 build, one Fable verify lens, one fix round if needed). Neon reviews after.
+- wf_833089f5-c43 finished (8 agents, 1.1M tokens, 1 h 47 min): design d916cba, then 3ad8d1e approved; build 709eda0; fix ed4625f
+  (RecursionError on deeply nested stats). make check 937; make it 34. Fable verify: 80-seed fuzz with 0 mismatches; 10/10 mutants caught.
+- D-031 (M4 design) and D-032 (stats trip ADR-003's trigger; checkpoints move to the maintain job in M5).
+- Running make chaos on M4 (O6 relaxed, delete_where changed) and the Neon M4 review in parallel.
+- make chaos on M4 (ed4625f): 6 passed in 35 min 17 s (docs/evidence/m4/chaos.txt).
+- Fable nits: renaming a column to its own name is now refused before the claim (no-op commit plus a protocol bump otherwise); test-first,
+  make check 939. Won't fix: dotted names in pre-M4 tables (no such table exists; create rejects them since M4); `>= 0.9` assert
+  redundancy and the fixture-only oracle test kept as readable done-when guards; new-column comparisons read older files (approved design).
+- Neon M4 (two runs hit the quota first): APPROVE WITH CHANGES. Fixes abf86ae: corrupt-file projection raises CorruptTable; filter rejects
+  bytes and surrogates; O6 positive test; bool ordering in the property. The orchestrator regenerated the green evidence from a real make
+  check (948), because the agent had typed it.
