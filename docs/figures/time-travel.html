@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- as-built figure, revision 7a56e79 (branch m3-checkpoints).
+     Sources: src/lakelog/log.py:94-112 (version_at), src/lakelog/commit.py:133 (monotonic stamp), src/lakelog/replay.py in_order (strictly increasing check).
+     Data: results/evidence-pack/table-demo.md "Time travel" table and demo-store/t/_log/*.json commit_info.timestamp_ms (v9..v17, v0, v20).
+     The backward-clock example is illustrative: no commit in the demo store was bumped. -->
+<title>Time travel</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#fff}.wrap{overflow-x:auto}svg{display:block;min-width:1456px;font-family:Inter,sans-serif}.mono{font-family:'JetBrains Mono',monospace}</style>
+</head><body><div class="wrap">
+<svg id="time-travel" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 1024" width="1456" height="1024" role="img" aria-labelledby="time-travel-title time-travel-desc">
+<title id="time-travel-title">Time travel</title>
+<desc id="time-travel-desc">Demo versions on a timestamp axis, scan(as_of) binary-searching to the last version at or before the timestamp, the monotonic stamp rule, and NotFound after the latest commit.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#000"/></marker></defs>
+<rect width="1456" height="1024" fill="#fff"/>
+<path d="M32 200 H1420" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<text x="32" y="160" font-size="20" fill="#555">← v0 … v8  (1000000 … 1008000)</text>
+<text x="1424" y="160" text-anchor="end" font-size="20" fill="#555">v18 … v20  (… 1022000) →</text>
+<path d="M665.2 80 V190" stroke="#000" stroke-width="2" stroke-dasharray="3 5" fill="none"/>
+<circle cx="665.2" cy="200" r="7" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<rect x="520.2" y="30" width="290" height="50" fill="#DCDFF3" stroke="#000" stroke-width="2.5"/>
+<text x="665.2" y="63" text-anchor="middle" class="mono" font-size="22" font-weight="700" fill="#5B6BC0">scan(as_of=1013500)</text>
+<rect x="60.0" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="100.0" y="209" text-anchor="middle" font-size="26" font-weight="700">v9</text>
+<rect x="48.0" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="100.0" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1009000</text>
+<rect x="185.60000000000002" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="225.60000000000002" y="209" text-anchor="middle" font-size="26" font-weight="700">v10</text>
+<rect x="173.60000000000002" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="225.60000000000002" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1010000</text>
+<rect x="311.20000000000005" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="351.20000000000005" y="209" text-anchor="middle" font-size="26" font-weight="700">v11</text>
+<rect x="299.20000000000005" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="351.20000000000005" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1011000</text>
+<rect x="436.8" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="476.8" y="209" text-anchor="middle" font-size="26" font-weight="700">v12</text>
+<rect x="424.8" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="476.8" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1012000</text>
+<rect x="688.0" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="728.0" y="209" text-anchor="middle" font-size="26" font-weight="700">v13</text>
+<rect x="676.0" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="728.0" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1014000</text>
+<rect x="813.6" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="853.6" y="209" text-anchor="middle" font-size="26" font-weight="700">v14</text>
+<rect x="801.6" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="853.6" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1015000</text>
+<rect x="1064.8000000000002" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="1104.8000000000002" y="209" text-anchor="middle" font-size="26" font-weight="700">v15</text>
+<rect x="1052.8000000000002" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="1104.8000000000002" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1017000</text>
+<rect x="1190.4" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="1230.4" y="209" text-anchor="middle" font-size="26" font-weight="700">v16</text>
+<rect x="1178.4" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="1230.4" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1018000</text>
+<rect x="1316.0" y="178" width="80" height="44" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="1356.0" y="209" text-anchor="middle" font-size="26" font-weight="700">v17</text>
+<rect x="1304.0" y="238" width="104" height="32" rx="6" fill="#F1CB7A" stroke="#000" stroke-width="2"/>
+<text x="1356.0" y="260" text-anchor="middle" class="mono" font-size="18" font-weight="700">1019000</text>
+<rect x="384.8" y="96" width="184" height="40" rx="6" fill="#A64BD0" stroke="#000" stroke-width="2"/>
+<text x="476.8" y="123.0" text-anchor="middle" class="mono" font-size="22" font-weight="700" fill="#fff">→ v12</text>
+<path d="M476.8 136 V172" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<text x="681.2" y="126" font-size="20" fill="#222">last ts <tspan font-weight="700">&lt;=</tspan> as_of</text>
+<path d="M476.8 282 V296 H728.0 V282" stroke="#000" stroke-width="2" fill="none"/>
+<text x="602.4" y="326" text-anchor="middle" font-size="22" font-weight="700" fill="#222">+2000 ms</text>
+<text x="602.4" y="352" text-anchor="middle" font-size="20" fill="#222">retry read the clock twice</text>
+<path d="M853.6 282 V296 H1104.8000000000002 V282" stroke="#000" stroke-width="2" fill="none"/>
+<text x="979.2" y="326" text-anchor="middle" font-size="22" font-weight="700" fill="#222">+2000 ms</text>
+<text x="979.2" y="352" text-anchor="middle" font-size="20" fill="#222">conflicted delete took a tick</text>
+<text x="32" y="420" font-size="28" font-weight="700">version_at()</text>
+<text x="212" y="420" font-size="22" fill="#222">binary search for the <tspan font-weight="700">last</tspan> version with ts <tspan class="mono" font-weight="700">&lt;=</tspan> as_of  (lo=0, hi=20)</text>
+<rect x="32.0" y="446" width="320" height="108" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="48.0" y="482" font-size="26" font-weight="700" fill="#000">1  probe v10</text>
+<text x="48.0" y="516" class="mono" font-size="19" fill="#000">1010000 &lt;= 1013500</text>
+<text x="48.0" y="542" class="mono" font-size="19" font-weight="700" fill="#000">lo = 10</text>
+<path d="M352.0 500 H387.33" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="389.33" y="446" width="320" height="108" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="405.33" y="482" font-size="26" font-weight="700" fill="#000">2  probe v15</text>
+<text x="405.33" y="516" class="mono" font-size="19" fill="#000">1017000 &gt; 1013500</text>
+<text x="405.33" y="542" class="mono" font-size="19" font-weight="700" fill="#000">hi = 15</text>
+<path d="M709.3299999999999 500 H744.66" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="746.66" y="446" width="320" height="108" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="762.66" y="482" font-size="26" font-weight="700" fill="#000">3  probe v12</text>
+<text x="762.66" y="516" class="mono" font-size="19" fill="#000">1012000 &lt;= 1013500</text>
+<text x="762.66" y="542" class="mono" font-size="19" font-weight="700" fill="#000">lo = 12</text>
+<path d="M1066.6599999999999 500 H1101.9899999999998" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="1103.99" y="446" width="320" height="108" fill="#A64BD0" stroke="#000" stroke-width="2.5"/>
+<text x="1119.99" y="482" font-size="26" font-weight="700" fill="#fff">4  probe v13</text>
+<text x="1119.99" y="516" class="mono" font-size="19" fill="#fff">1014000 &gt; 1013500</text>
+<text x="1119.99" y="542" class="mono" font-size="19" font-weight="700" fill="#fff">hi = 13, hi - lo = 1</text>
+<text x="728" y="584" text-anchor="middle" font-size="20" fill="#555">mid = (lo + hi) // 2, four probes instead of reading 21 commits</text>
+<rect x="32" y="620" width="668" height="340" fill="#EEF7EE" stroke="#000" stroke-width="2.5"/>
+<text x="56" y="664" font-size="30" font-weight="700">Monotonic stamp</text>
+<rect x="56" y="682" width="440" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="276.0" y="706.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">max(clock(), read.timestamp_ms + 1)</text>
+<text x="508" y="706" font-size="20" fill="#555">commit.py:133</text>
+<rect x="56" y="738" width="190" height="98" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="72" y="768" font-size="24" font-weight="700">read = v12</text><text x="72" y="798" class="mono" font-size="18">t = 1012000</text>
+<rect x="272" y="738" width="190" height="98" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="288" y="768" font-size="24" font-weight="700">clock()</text><text x="288" y="798" class="mono" font-size="18">1011000</text><text x="288" y="820" font-size="18" fill="#555">earlier than v12</text>
+<rect x="488" y="738" width="188" height="98" fill="#F3F3F3" stroke="#333" stroke-width="3"/>
+<text x="504" y="768" font-size="22" font-weight="700">in_order()</text><text x="504" y="796" font-size="17" fill="#222">rejects ts &lt;=</text><text x="504" y="818" font-size="17" fill="#222">previous commit</text>
+<path d="M151 836 V862" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<path d="M367 836 V862" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="56" y="864" width="620" height="52" fill="#A64BD0" stroke="#000" stroke-width="2.5"/>
+<text x="366" y="898" text-anchor="middle" class="mono" font-size="22" font-weight="700" fill="#fff">v13 stamped 1012001 = 1012000 + 1</text>
+<text x="56" y="942" font-size="20" fill="#555">hypothetical: the demo clock never runs backward</text>
+<rect x="740" y="620" width="684" height="340" fill="#F2EBDC" stroke="#000" stroke-width="2.5"/>
+<text x="764" y="664" font-size="30" font-weight="700">as_of = T, result</text>
+<text x="1400" y="664" text-anchor="end" font-size="20" fill="#555">log.py:94-112</text>
+<rect x="764" y="688" width="250" height="48" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="778" y="718" class="mono" font-size="17" font-weight="700">T &lt; 1000000</text>
+<path d="M1014 712 H1040" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="1042" y="695" width="130" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="1107.0" y="719.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">NotFound</text>
+<text x="1186" y="718" font-size="19" fill="#222">table did not exist</text>
+<rect x="764" y="746" width="250" height="48" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="778" y="776" class="mono" font-size="17" font-weight="700">1000000 &lt;= T &lt; 1022000</text>
+<path d="M1014 770 H1040" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="1042" y="753" width="130" height="34" rx="6" fill="#A64BD0" stroke="#000" stroke-width="2"/>
+<text x="1107.0" y="777.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">v12</text>
+<text x="1186" y="766" font-size="19" fill="#222">binary search,</text>
+<text x="1186" y="788" font-size="19" fill="#222">e.g. T = 1013500</text>
+<rect x="764" y="804" width="250" height="48" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="778" y="834" class="mono" font-size="17" font-weight="700">T = 1022000</text>
+<path d="M1014 828 H1040" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="1042" y="811" width="130" height="34" rx="6" fill="#A64BD0" stroke="#000" stroke-width="2"/>
+<text x="1107.0" y="835.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">v20</text>
+<text x="1186" y="834" font-size="19" fill="#222">latest, no search</text>
+<rect x="764" y="862" width="250" height="48" fill="#fff" stroke="#000" stroke-width="2.5"/>
+<text x="778" y="892" class="mono" font-size="17" font-weight="700">T &gt; 1022000</text>
+<path d="M1014 886 H1040" stroke="#000" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<rect x="1042" y="869" width="130" height="34" rx="6" fill="#C83E3E" stroke="#5A1010" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="1107.0" y="893.0" text-anchor="middle" class="mono" font-size="20" font-weight="700" fill="#fff">NotFound</text>
+<text x="1186" y="882" font-size="19" fill="#222">after the latest commit;</text>
+<text x="1186" y="904" font-size="19" fill="#222">use snapshot()</text>
+<text x="728" y="1002" text-anchor="middle" font-size="22" font-style="italic" fill="#555">a timestamp picks <tspan font-weight="700">the last commit at or before it</tspan>, and the clock can never run backward</text>
+</svg></div></body></html>
