@@ -79,3 +79,14 @@
   Open item: watch that test for flakiness in M6 (T61).
 - Running make it + make chaos on aa2be18 with a 2 h background limit.
 - make it 36, make chaos 6 passed in 19 min 19 s on aa2be18. Merged M5 to main.
+
+## M6 start (branch m6-chaos-bench from ed00f60)
+- Spec failure modes and SLO targets read from the de-01 artifact: same-version claim, kill after data upload, delete-delete, torn checkpoint, clock backward; targets commit p99 < 300 ms on S3, 10k-commit load < 2 s with checkpoint, 0 lost/dup at 16 writers, blind append 100% within 5 attempts, checkpoint == replay.
+- T61 -> Fable as pipeline-tester (5 spec modes + kill/drop mid-put, flaky thread-race check); test code only, src bugs reported not fixed.
+- T62 -> Sonnet as results-capturer (bench/run.py, make bench); quick runs only while chaos runs, final numbers run by the orchestrator on a quiet machine.
+- T61 (Fable): 29 fault scenarios in tests/chaos/test_faults.py, 10/10 mutants killed, no src bug; flaky compact assertion fixed (E-018, L-014); finding: Txn-less append retried after an unknown outcome can land twice (D-034). Committed fe79140.
+- T62 (Sonnet): bench/run.py + make bench. Committed 8e7bf67.
+- make it on 8e7bf67: 36 passed. Stopped the chained chaos+bench run 5 min in, so the bench would not run on pre-review code.
+- Neon M6 review: APPROVE WITH CHANGES, 0 blocking, 7 should-fix, 6 nits (mode 7a passed with its fault disabled; bench part > whole; synthetic log too small). Sonnet fixed all 13; M8 re-run now kills every in-process Fault test. Committed 05114d6.
+- Running make chaos, then the full make bench, on 05114d6.
+- Final bench a01b460 (tree clean). SLO table docs/evidence/m6/slo.md. Committed 832d129. Merging M6.

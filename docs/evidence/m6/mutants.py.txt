@@ -1,0 +1,68 @@
+import os, shutil, subprocess, sys
+from pathlib import Path
+
+REPO = Path(sys.argv[1]); WORK = Path(sys.argv[2])
+MUTANTS = [
+    ("M1a local put_if_absent publishes with replace, not link", "src/lakelog/store.py",
+     "self._write(key, data, os.link)", "self._write(key, data, os.replace)", "mode_1 and local"),
+    ("M1b S3 put_if_absent drops If-None-Match", "src/lakelog/store.py",
+     ', Body=data, IfNoneMatch="*")', ", Body=data)", "mode_1 and s3"),
+    ("M2 vacuum ignores retention", "src/lakelog/table.py", "if stamp < cutoff:", "if True:", "mode_2"),
+    ("M3 conflict check skips delete-delete", "src/lakelog/conflict.py",
+     "if path in removing:", "if False:", "mode_3"),
+    ("M4 pointer is written before the checkpoint", "src/lakelog/log.py",
+     "    store.put(checkpoint_key(root, snap.version), data)\n    store.put(pointer_key(root), json.dumps({\"version\": snap.version}, separators=(\",\", \":\")).encode())\n",
+     "    store.put(pointer_key(root), json.dumps({\"version\": snap.version}, separators=(\",\", \":\")).encode())\n    store.put(checkpoint_key(root, snap.version), data)\n",
+     "mode_4"),
+    ("M5 commit stamps the raw clock", "src/lakelog/commit.py",
+     "max(clock(), read.timestamp_ms + 1)", "clock()", "mode_5"),
+    ("M6 a committed txn is never found", "src/lakelog/commit.py",
+     "    if found and len(found) < len(txns):", "    found = []\n    if found and len(found) < len(txns):", "mode_6 or mode_7"),
+    ("M7 own write is not recognised by commit_id", "src/lakelog/commit.py",
+     "if lost.info.commit_id == commit_id:", "if False:", "mode_7"),
+    ("M8 helper: the Fault wrapper never fires", "tests/chaos/faults.py",
+     "hit = self.part is not None and self.part in key", "hit = False", "mode_2 or mode_3 or mode_4 or mode_6 or mode_7"),
+    ("M9 helper: the proxy never drops", "tests/chaos/faults.py",
+     "and self._armed.acquire(blocking=False)", "and False", "minio"),
+]
+
+
+def run(select: str) -> tuple[int, str]:
+    env = {**os.environ, "PYTHONPATH": f"{WORK / 'src'}:{WORK}"}
+    argv = ["uv", "run", "--project", str(REPO), "python", "-m", "pytest", "-m", "chaos", "tests/chaos/test_faults.py",
+            "-p", "no:randomly", "-p", "no:cacheprovider", "-q", "--tb=line", "-k", select]
+    done = subprocess.run(argv, cwd=WORK, env=env, capture_output=True, text=True)
+    return done.returncode, done.stdout[-3000:]
+
+
+def fresh() -> None:
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    for name in ("src", "tests", "jobs"):
+        shutil.copytree(REPO / name, WORK / name, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(REPO / "pyproject.toml", WORK)
+
+
+fresh()
+env = {**os.environ, "PYTHONPATH": f"{WORK / 'src'}:{WORK}"}
+where = subprocess.run(["uv", "run", "--project", str(REPO), "python", "-c",
+                        "import lakelog, tests.chaos.faults as f; print(lakelog.__file__); print(f.__file__)"],
+                       cwd=WORK, env=env, capture_output=True, text=True).stdout
+print("code under test:\n" + where)
+assert where.count(str(WORK)) == 2, where
+code, out = run("mode")
+print(f"BASELINE on the copy: exit {code}\n{out.splitlines()[-1]}\n")
+assert code == 0
+killed = 0
+for name, file, old, new, select in MUTANTS:
+    fresh()
+    path = WORK / file
+    text = path.read_text()
+    assert text.count(old) == 1, (name, text.count(old))
+    path.write_text(text.replace(old, new))
+    code, out = run(select)
+    verdict = "KILLED" if code == 1 else f"SURVIVED (exit {code})"
+    killed += code == 1
+    print(f"=== {name}\n    {file}: {old.strip()[:70]!r} -> {new.strip()[:70]!r}\n    tests: -k {select!r}\n    {verdict}")
+    print("\n".join("    " + line for line in out.splitlines() if line.startswith(("FAILED", "/", "E ")) or "passed" in line or "failed" in line))
+print(f"\n{killed} of {len(MUTANTS)} mutants killed")

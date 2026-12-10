@@ -37,8 +37,8 @@ def test_threads_racing_appends_and_deletes_keep_every_invariant(kind: str, tmp_
     verify_checkpoints(store, ROOT, seen)
     assert len(acked(journal, "append")) == 100
     assert acked(journal, "delete")
-    assert acked(journal, "compact")
     latest = load_snapshot(store, ROOT)
+    assert acked(journal, "compact") or len(latest.files) < 2
     assert all(t.snapshot() == latest for t in tables)
 
 

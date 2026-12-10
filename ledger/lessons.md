@@ -2,6 +2,16 @@
 
 Mistakes to learn from. Newest on top. Format: pattern, why it happened, the check that now catches it.
 
+## L-015 (2026-12-10) Stamp provenance when a run starts, not when it ends
+- Pattern: a 10-minute run described itself with facts read at its end (SHA, load), and the branch moved under it.
+- Why: the metadata block was built next to the results it described, so "when" looked like a formatting detail.
+- Check: every captured run reads its SHA, tree state and load before the first measurement; the evidence header does the same.
+
+## L-014 (2026-12-10) Assert what a background actor did only when its precondition held
+- Pattern: a test required the maintainer to have compacted, but racing deletes could leave nothing to compact.
+- Why: the assertion encoded the usual schedule, not the contract. A "failed once in two runs" note (M5) waited a milestone for a loop.
+- Check: a timing-sensitive failure gets a 30-run loop and a diagnosis script at once, with both saved as evidence.
+
 ## L-001 (2026-12-09) Parallel agents must own disjoint paths and run the gate on the whole tree
 - Pattern: An agent's file passed its own checks but failed the repo-wide formatter, which another agent added at the same time.
 - Why: Gates are repo-wide but briefs were path-scoped.

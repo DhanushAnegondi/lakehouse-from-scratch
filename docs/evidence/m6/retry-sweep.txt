@@ -1,0 +1,5 @@
+rev 967b74a W=16 x 20 blind appends on MinIO per RetryPolicy(base_ms, cap_ms); script: retry-sweep.py.txt
+10 1000 {'attempts_per_commit': 2.9, 'attempts_max': 10, 'commits_ok': 320, 'commits_failed': 0} {'result': 'fail'}
+50 1000 {'attempts_per_commit': 2.884, 'attempts_max': 9, 'commits_ok': 320, 'commits_failed': 0} {'result': 'fail'}
+100 2000 {'attempts_per_commit': 2.641, 'attempts_max': 8, 'commits_ok': 320, 'commits_failed': 0} {'result': 'fail'}
+200 4000 {'attempts_per_commit': 2.309, 'attempts_max': 9, 'commits_ok': 320, 'commits_failed': 0} {'result': 'fail'}

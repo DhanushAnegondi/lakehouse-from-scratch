@@ -2,6 +2,21 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-019 (2026-12-10) results.json named a commit the run did not measure
+- Symptom: the full bench on 05114d6 recorded lakelog_sha 967b74a, and loadavg_at_start equal to loadavg_at_end.
+- Root cause: bench/run.py read the SHA, the dirty flag and the start loadavg when it wrote results.json, at the end. Mid-run, another
+  session committed PLAN.md and my staged ledger edits on this branch (967b74a; no src or bench change).
+- Fix: read all three before the run (263b047). The rerun then said dirty=True: the check counted the untracked results.json of
+  the run before. It now ignores untracked files (a01b460); a third full run is the one committed.
+- Check: meta.started_utc, lakelog_sha and lakelog_tree_dirty come from one moment, over tracked files only.
+
+## E-018 (2026-12-10) `test_threads_racing_appends_and_deletes_keep_every_invariant[memory]` was flaky
+- Symptom: 2 failures in 30 runs, at `assert acked(journal, "compact")`.
+- Root cause: On MemoryStore the racing deletes can empty the table, so the maintainer's last pass had nothing to compact
+  (22 of 22 failing runs in 150 diagnostic runs ended with 0 live files). Test-side, not a library bug.
+- Fix: assert `acked(journal, "compact") or len(latest.files) < 2` (fe79140). Check: 30/30 after the fix
+  (docs/evidence/m6/flaky-loop-after-fix.txt).
+
 ## E-015 (2026-12-10) The CI agent could not commit: the pre-commit hook stashes unstaged files
 - Symptom: The cicd-engineer staged only Makefile and ci.yml. The hook ran `make check` against a tree without the uncommitted M3
   library and failed.

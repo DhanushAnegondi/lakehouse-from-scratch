@@ -2,6 +2,31 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-035 (2026-12-10) Report the "100% within 5 attempts" target as missed at 8 and 16 saturated writers; do not tune it away
+- Evidence: bench/results.json and docs/evidence/m6/retry-sweep.txt. Blind appends on MinIO, closed loop, no think time: W<=4 max
+  attempts 5 (pass, at the edge); W=8 max 7 and W=16 max 11 (fail; 13 and 15 in the two earlier runs). Every commit landed (0 lost, 0 failed, max_attempts=100). Sweeping the
+  backoff (base 10-200 ms, cap 1-4 s) at W=16 moves the mean from 2.9 to 2.3 attempts but keeps the max at 8-10.
+- Why: a per-version put-if-absent log grants one winner per version and has no queue, so a loser can keep losing; the tail is
+  structural, not a tuning gap. Delta and Iceberg behave the same; the spec's own observability rule says retries p99 > 3 means fix
+  the job schedule before raising retry limits.
+- Options: (a) report the miss with its cause; (b) group commit (one committer batches many writers' adds); (c) raise the target.
+- Pick: (a) now; (b) is a stretch item; never (c). Reversible: yes. Decided by: orchestrator; the README states the miss.
+
+## D-036 (2026-12-10) D-032 holds on quiet-run numbers: checkpoints stay in the maintain job
+- Evidence: bench/results.json (T62). At 10k commits on MinIO, a steady-state checkpoint (prior checkpoint 50 commits below head)
+  costs 234 ms, about 15 median commits (15.5 ms); with no prior checkpoint it is 20.7 s, 99.8% of it the from-v0 cold load.
+- Pick: keep checkpoints out of the commit path. In the path, the unlucky writer pays a 15x latency spike, or a 20 s one on a table
+  that has never been checkpointed. In maintain, the cost is off the write path and the commit p99 stays at its measured value.
+- Reversible: yes. Decided by: orchestrator, on the measured numbers.
+
+## D-034 (2026-12-10) A blind append without a Txn is at-least-once when the caller retries an unknown outcome
+- Context: T61 mode 7. `commit()` resolves its own write through commit_id only when the store answers 412 to its own retry. If the
+  put's error reaches the caller (connection dropped, put may have landed), a caller-level retry of a Txn-less append can land twice.
+- Options: (a) keep it and document; (b) make every append carry a generated Txn; (c) re-read the log for the commit_id after an error.
+- Pick: (a). Delta and Iceberg give the same contract: idempotency comes from the app id + version (Txn), which the ingest job always
+  uses. (b) adds a txn entry per append to every snapshot; (c) only moves the unknown window, it cannot close it.
+- Reversible: yes, (c) can be added inside `commit()` later. Decided by: orchestrator, from the Fable T61 finding; README states it.
+
 ## D-033 (2026-12-10) M5 pipeline design: crash-only ingest with a resume lookback, maintain owns checkpoints, retention vacuum
 Source: docs/design/05-pipeline.md (approved after one Fable review), workflow wf_3165174f-9d5.
 - **The live resume skips events (Fable, measured live).** The SSE id is the delivered event's Kafka timestamp + 1 ms, and the server

@@ -1,0 +1,49 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.venv/bin/python3
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collecting ... collected 29 items
+
+tests/chaos/test_faults.py::test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen_get_412_then_land_later[local] PASSED [  3%]
+tests/chaos/test_faults.py::test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen_get_412_then_land_later[s3] PASSED [  6%]
+tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[local] PASSED [ 10%]
+tests/chaos/test_faults.py::test_mode_2_a_writer_sigkilled_after_its_parquet_upload_leaves_an_orphan_no_reader_sees_until_vacuum[s3] PASSED [ 13%]
+tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[local] PASSED [ 17%]
+tests/chaos/test_faults.py::test_mode_3_the_second_of_two_jobs_removing_one_file_fails_delete_delete_after_a_single_claim[s3] PASSED [ 20%]
+tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-before] PASSED [ 24%]
+tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-mid] PASSED [ 27%]
+tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[local-after] PASSED [ 31%]
+tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-before] PASSED [ 34%]
+tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-after] PASSED [ 37%]
+tests/chaos/test_faults.py::test_mode_5_a_writer_ten_minutes_behind_is_stamped_previous_plus_1_ms_and_as_of_stays_monotonic[local] PASSED [ 41%]
+tests/chaos/test_faults.py::test_mode_5_a_writer_ten_minutes_behind_is_stamped_previous_plus_1_ms_and_as_of_stays_monotonic[s3] PASSED [ 44%]
+tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[local] PASSED [ 48%]
+tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[s3] PASSED [ 51%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-before] PASSED [ 55%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-mid] PASSED [ 58%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[local-after] PASSED [ 62%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[s3-before] PASSED [ 65%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_around_its_commit_put_commits_at_most_once_and_its_rerun_makes_it_once[s3-after] PASSED [ 68%]
+tests/chaos/test_faults.py::test_mode_6_a_writer_sigkilled_while_minio_answers_its_commit_put_has_committed_and_its_rerun_skips PASSED [ 72%]
+tests/chaos/test_faults.py::test_mode_7_a_put_that_landed_and_then_answers_412_to_the_retry_is_resolved_as_our_own_commit[local] PASSED [ 75%]
+tests/chaos/test_faults.py::test_mode_7_a_put_that_landed_and_then_answers_412_to_the_retry_is_resolved_as_our_own_commit[s3] PASSED [ 79%]
+tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[before-local] PASSED [ 82%]
+tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[before-s3] PASSED [ 86%]
+tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-local] PASSED [ 89%]
+tests/chaos/test_faults.py::test_mode_7_a_commit_put_whose_error_reaches_the_caller_is_committed_once_by_the_rerun_of_its_txn[after-s3] PASSED [ 93%]
+tests/chaos/test_faults.py::test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_exactly_one_commit[True] PASSED [ 96%]
+tests/chaos/test_faults.py::test_mode_7_a_connection_dropped_on_the_commit_put_to_minio_still_ends_in_exactly_one_commit[False] PASSED [100%]
+
+============================= slowest 5 durations ==============================
+18.89s call     tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[s3]
+2.92s call     tests/chaos/test_faults.py::test_mode_1_sixteen_writers_released_on_one_version_one_put_wins_and_fifteen_get_412_then_land_later[s3]
+1.42s call     tests/chaos/test_faults.py::test_mode_5_racing_writers_half_of_them_ten_minutes_behind_keep_stamps_strictly_increasing[local]
+1.33s call     tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-after]
+1.31s call     tests/chaos/test_faults.py::test_mode_4_a_checkpointer_sigkilled_before_the_pointer_moves_leaves_readers_on_the_previous_checkpoint[s3-before]
+============================= 29 passed in 34.22s ==============================

@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint type test check up down it chaos equivalence ingest maintain dq
+.PHONY: setup fmt lint type test check up down it chaos equivalence ingest maintain dq bench
 
 setup:
 	uv sync --locked
@@ -43,3 +43,6 @@ maintain:
 
 dq:
 	uv run python -m jobs.dq $(ARGS)
+
+bench:
+	uv run python bench/run.py

@@ -1,0 +1,11 @@
+"""Scratch: W=16 blind-append contention on MinIO vs RetryPolicy.base_ms/cap_ms (not committed)."""
+import functools, sys, uuid
+sys.path.insert(0, ".")
+import bench.run as b
+from lakelog.commit import RetryPolicy
+for base, cap in [(10, 1000), (50, 1000), (100, 2000), (200, 4000)]:
+    b.RetryPolicy = functools.partial(RetryPolicy, base_ms=base, cap_ms=cap)
+    cm = b.open_store("s3"); store = cm.__enter__() if hasattr(cm, "__enter__") else next(cm)
+    r = b.bench_conflicts(store, 16, 20)
+    print(base, cap, {k: r[k] for k in ("attempts_per_commit", "attempts_max", "commits_ok", "commits_failed")},
+          {k: v for k, v in r.items() if k in ("commits_per_s", "retries_p99", "result")}, flush=True)

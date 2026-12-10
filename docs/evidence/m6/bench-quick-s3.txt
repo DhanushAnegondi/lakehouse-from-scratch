@@ -1,0 +1,14 @@
+# QUICK S3 SMOKE, NOT FINAL. rev ed00f60, 2026-12-10T16:41:02Z, loadavg 6.33 5.36 6.30
+$ uv run python bench/run.py --quick --stores local,s3
+commit latency [local]       p50_ms=7.541  p95_ms=12.266  p99_ms=15.588  put_commit_p50=2.48  put_data_p50=1.951  result=n/a
+snapshot load [local]        commits=300  ckpt_median_ms=3.966  ckpt_gets=34  replay_median_ms=26.076  replay_gets=303  result=pass
+checkpoint [local] 100       median_ms=12.299  load_median_ms=8.18  put_median_ms=4.74  bytes=7138
+checkpoint [local] 300       median_ms=29.414  load_median_ms=29.098  put_median_ms=6.117  bytes=7504
+commit latency [s3]          p50_ms=16.539  p95_ms=23.135  p99_ms=28.018  put_commit_p50=4.413  put_data_p50=4.767  result=pass
+snapshot load [s3]           commits=300  ckpt_median_ms=106.424  ckpt_gets=34  replay_median_ms=882.238  replay_gets=303  result=pass
+checkpoint [s3] 100          median_ms=307.449  load_median_ms=288.618  put_median_ms=9.849  bytes=7139
+checkpoint [s3] 300          median_ms=797.96  load_median_ms=825.336  put_median_ms=13.863  bytes=7507
+conflicts [s3] W=1           attempts_per_commit=1.0  conflict_rate=0.0  retries_p99=0  commits_per_s=40.63  attempts_max=1  result=pass
+conflicts [s3] W=2           attempts_per_commit=1.167  conflict_rate=0.1429  retries_p99=1  commits_per_s=45.84  attempts_max=2  result=pass
+conflicts [s3] W=4           attempts_per_commit=1.833  conflict_rate=0.4545  retries_p99=2  commits_per_s=36.57  attempts_max=3  result=pass
+wrote /home/user/Downloads/DE_Projects/lakehouse-from-scratch/bench/results-quick.json (quick=True)

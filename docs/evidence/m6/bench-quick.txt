@@ -1,0 +1,7 @@
+# QUICK RUN, NOT FINAL. rev ed00f60, 2026-12-10T16:41:00Z, loadavg 6.19 5.31 6.29 (chaos tests may be running)
+$ uv run python bench/run.py --quick
+commit latency [local]       p50_ms=9.617  p95_ms=16.364  p99_ms=18.963  put_commit_p50=2.142  put_data_p50=2.426  result=n/a
+snapshot load [local]        commits=300  ckpt_median_ms=5.764  ckpt_gets=34  replay_median_ms=29.159  replay_gets=303  result=pass
+checkpoint [local] 100       median_ms=16.23  load_median_ms=11.766  put_median_ms=4.898  bytes=7138
+checkpoint [local] 300       median_ms=34.747  load_median_ms=20.964  put_median_ms=5.76  bytes=7507
+wrote /home/user/Downloads/DE_Projects/lakehouse-from-scratch/bench/results-quick.json (quick=True)

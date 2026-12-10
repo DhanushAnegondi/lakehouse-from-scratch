@@ -1,0 +1,723 @@
+{
+  "meta": {
+    "quick": false,
+    "started_utc": "2026-12-10T17:54:56+00:00",
+    "finished_utc": "2026-12-10T18:03:35+00:00",
+    "loadavg_at_end": [
+      "6.69",
+      "6.23",
+      "6.52"
+    ],
+    "pyarrow": "26.0.1",
+    "boto3": "1.44.21",
+    "botocore": "1.44.21",
+    "lakelog_sha": "a01b460",
+    "lakelog_tree_dirty": false,
+    "hardware": {
+      "cpu_model": "AMD EPYC",
+      "cores_logical": 8,
+      "cores_usable": 8,
+      "ram_gib": 15.62,
+      "loadavg_at_start": [
+        "6.01",
+        "6.30",
+        "6.59"
+      ]
+    },
+    "os": "Linux-6.8.0-117-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "stores": [
+      "local",
+      "s3"
+    ],
+    "local_store_dir": "/tmp",
+    "local_store_fs": "ext4",
+    "s3_backend": "MinIO in local Docker, image pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372; not AWS S3",
+    "s3_endpoint": "http://localhost:9000",
+    "seed": 62
+  },
+  "method": {
+    "timer": "time.perf_counter_ns",
+    "parameters": {
+      "n": 500,
+      "warmup": 20,
+      "snap_n": 10000,
+      "snap_runs": 7,
+      "replay_runs": 3,
+      "ckpt_ns": [
+        1000,
+        10000
+      ],
+      "ckpt_runs": 5,
+      "writers": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "per_writer": 50
+    },
+    "warmup": "commit latency: warmup appends dropped; cold loads, checkpoints: first run dropped",
+    "percentile": "median is statistics.median; p95 and p99 are nearest-rank, omitted when n < 20",
+    "conflict_source": "record['attempts'] in lakelog.commit's INFO log record, read by a handler",
+    "retry_policy": {
+      "max_attempts": 100,
+      "base_ms": 10,
+      "cap_ms": 1000
+    },
+    "threads": "one Table handle and one Python thread per writer, released together by a barrier"
+  },
+  "targets": {
+    "commit_p99_s3_ms": 300.0,
+    "snapshot_ckpt_s": 2.0,
+    "append_attempts": 5
+  },
+  "results": {
+    "commit_latency": {
+      "local": {
+        "store": "local",
+        "n": 500,
+        "warmup": 20,
+        "rows_per_commit": 10,
+        "data_file_bytes": 965,
+        "commit_json_bytes": 344,
+        "append_total": {
+          "n": 500,
+          "min_ms": 2.667,
+          "median_ms": 5.303,
+          "p95_ms": 10.393,
+          "p99_ms": 23.627,
+          "max_ms": 36.192,
+          "mean_ms": 6.187,
+          "stdev_ms": 3.541
+        },
+        "within_append_commit_call": {
+          "n": 500,
+          "min_ms": 1.099,
+          "median_ms": 2.06,
+          "p95_ms": 5.868,
+          "p99_ms": 9.781,
+          "max_ms": 24.867,
+          "mean_ms": 2.641,
+          "stdev_ms": 2.012
+        },
+        "put_commit_alone": {
+          "n": 500,
+          "min_ms": 1.16,
+          "median_ms": 2.121,
+          "p95_ms": 4.744,
+          "p99_ms": 6.698,
+          "max_ms": 9.106,
+          "mean_ms": 2.484,
+          "stdev_ms": 1.175
+        },
+        "put_data_file_alone": {
+          "n": 500,
+          "min_ms": 1.019,
+          "median_ms": 1.804,
+          "p95_ms": 4.294,
+          "p99_ms": 6.538,
+          "max_ms": 8.081,
+          "mean_ms": 2.218,
+          "stdev_ms": 1.131
+        },
+        "max_attempts_seen": 1,
+        "live_files_after": 520,
+        "target": {
+          "p99_ms_lt": 300.0,
+          "applies_to": "s3"
+        },
+        "result": "n/a"
+      },
+      "s3": {
+        "store": "s3",
+        "n": 500,
+        "warmup": 20,
+        "rows_per_commit": 10,
+        "data_file_bytes": 965,
+        "commit_json_bytes": 344,
+        "append_total": {
+          "n": 500,
+          "min_ms": 10.857,
+          "median_ms": 15.46,
+          "p95_ms": 21.161,
+          "p99_ms": 24.434,
+          "max_ms": 86.284,
+          "mean_ms": 16.093,
+          "stdev_ms": 4.168
+        },
+        "within_append_commit_call": {
+          "n": 500,
+          "min_ms": 2.941,
+          "median_ms": 4.883,
+          "p95_ms": 7.775,
+          "p99_ms": 9.606,
+          "max_ms": 11.842,
+          "mean_ms": 5.182,
+          "stdev_ms": 1.327
+        },
+        "put_commit_alone": {
+          "n": 500,
+          "min_ms": 3.101,
+          "median_ms": 4.895,
+          "p95_ms": 7.334,
+          "p99_ms": 8.532,
+          "max_ms": 11.971,
+          "mean_ms": 5.154,
+          "stdev_ms": 1.107
+        },
+        "put_data_file_alone": {
+          "n": 500,
+          "min_ms": 2.854,
+          "median_ms": 4.561,
+          "p95_ms": 7.302,
+          "p99_ms": 8.774,
+          "max_ms": 13.598,
+          "mean_ms": 4.93,
+          "stdev_ms": 1.259
+        },
+        "max_attempts_seen": 1,
+        "live_files_after": 520,
+        "target": {
+          "p99_ms_lt": 300.0,
+          "applies_to": "s3"
+        },
+        "result": "pass"
+      }
+    },
+    "snapshot_load": {
+      "local": {
+        "store": "local",
+        "commits": 10000,
+        "checkpoint_version": 9950,
+        "commits_after_checkpoint": 50,
+        "add_bytes_declared_per_commit": 1024,
+        "rows_per_commit": 0,
+        "note": "synthetic log, no data files: see bench/README.md for what each commit holds",
+        "with_checkpoint": {
+          "runs": 7,
+          "n": 7,
+          "min_ms": 46.47,
+          "median_ms": 60.853,
+          "max_ms": 71.508,
+          "mean_ms": 60.056,
+          "stdev_ms": 8.822,
+          "gets_per_load": 54,
+          "lists_per_load": 0
+        },
+        "no_checkpoint_full_replay": {
+          "runs": 3,
+          "n": 3,
+          "min_ms": 728.681,
+          "median_ms": 731.022,
+          "max_ms": 740.854,
+          "mean_ms": 733.519,
+          "stdev_ms": 6.459,
+          "gets_per_load": 10003,
+          "lists_per_load": 1
+        },
+        "target": {
+          "median_s_lt": 2.0,
+          "applies_to": "with_checkpoint"
+        },
+        "result": "pass"
+      },
+      "s3": {
+        "store": "s3",
+        "commits": 10000,
+        "checkpoint_version": 9950,
+        "commits_after_checkpoint": 50,
+        "add_bytes_declared_per_commit": 1024,
+        "rows_per_commit": 0,
+        "note": "synthetic log, no data files: see bench/README.md for what each commit holds",
+        "with_checkpoint": {
+          "runs": 7,
+          "n": 7,
+          "min_ms": 162.582,
+          "median_ms": 176.907,
+          "max_ms": 237.604,
+          "mean_ms": 181.792,
+          "stdev_ms": 25.433,
+          "gets_per_load": 54,
+          "lists_per_load": 0
+        },
+        "no_checkpoint_full_replay": {
+          "runs": 3,
+          "n": 3,
+          "min_ms": 20598.397,
+          "median_ms": 21324.369,
+          "max_ms": 22263.591,
+          "mean_ms": 21395.453,
+          "stdev_ms": 834.87,
+          "gets_per_load": 10003,
+          "lists_per_load": 1
+        },
+        "target": {
+          "median_s_lt": 2.0,
+          "applies_to": "with_checkpoint"
+        },
+        "result": "pass"
+      }
+    },
+    "conflict_rate": {
+      "s3": [
+        {
+          "writers": 1,
+          "commits_per_writer": 50,
+          "commits_ok": 50,
+          "commits_failed": 0,
+          "errors": [],
+          "attempts_per_commit": 1.0,
+          "attempts_max": 1,
+          "conflict_rate": 0.0,
+          "retries_per_commit_p99": 0,
+          "retried_commit_latency": null,
+          "append_latency": {
+            "n": 50,
+            "min_ms": 11.033,
+            "median_ms": 14.704,
+            "p95_ms": 19.433,
+            "p99_ms": 20.954,
+            "max_ms": 20.954,
+            "mean_ms": 15.122,
+            "stdev_ms": 2.496
+          },
+          "throughput_commits_per_s": 66.16,
+          "wall_s": 0.756,
+          "within_5_attempts": 50,
+          "target": {
+            "all_commits_within_attempts": 5
+          },
+          "result": "pass"
+        },
+        {
+          "writers": 2,
+          "commits_per_writer": 50,
+          "commits_ok": 100,
+          "commits_failed": 0,
+          "errors": [],
+          "attempts_per_commit": 1.34,
+          "attempts_max": 3,
+          "conflict_rate": 0.2537,
+          "retries_per_commit_p99": 2,
+          "retried_commit_latency": {
+            "n": 32,
+            "min_ms": 16.128,
+            "median_ms": 43.822,
+            "p95_ms": 103.781,
+            "p99_ms": 250.604,
+            "max_ms": 250.604,
+            "mean_ms": 54.962,
+            "stdev_ms": 44.505
+          },
+          "append_latency": {
+            "n": 100,
+            "min_ms": 10.967,
+            "median_ms": 21.325,
+            "p95_ms": 101.097,
+            "p99_ms": 128.025,
+            "max_ms": 277.387,
+            "mean_ms": 36.815,
+            "stdev_ms": 37.313
+          },
+          "throughput_commits_per_s": 52.44,
+          "wall_s": 1.907,
+          "within_5_attempts": 100,
+          "target": {
+            "all_commits_within_attempts": 5
+          },
+          "result": "pass"
+        },
+        {
+          "writers": 4,
+          "commits_per_writer": 50,
+          "commits_ok": 200,
+          "commits_failed": 0,
+          "errors": [],
+          "attempts_per_commit": 1.82,
+          "attempts_max": 5,
+          "conflict_rate": 0.4505,
+          "retries_per_commit_p99": 3,
+          "retried_commit_latency": {
+            "n": 138,
+            "min_ms": 12.169,
+            "median_ms": 46.898,
+            "p95_ms": 180.4,
+            "p99_ms": 255.753,
+            "max_ms": 338.577,
+            "mean_ms": 66.263,
+            "stdev_ms": 50.684
+          },
+          "append_latency": {
+            "n": 200,
+            "min_ms": 12.958,
+            "median_ms": 69.859,
+            "p95_ms": 205.463,
+            "p99_ms": 262.441,
+            "max_ms": 363.887,
+            "mean_ms": 81.226,
+            "stdev_ms": 59.73
+          },
+          "throughput_commits_per_s": 45.87,
+          "wall_s": 4.36,
+          "within_5_attempts": 200,
+          "target": {
+            "all_commits_within_attempts": 5
+          },
+          "result": "pass"
+        },
+        {
+          "writers": 8,
+          "commits_per_writer": 50,
+          "commits_ok": 400,
+          "commits_failed": 0,
+          "errors": [],
+          "attempts_per_commit": 2.402,
+          "attempts_max": 7,
+          "conflict_rate": 0.5838,
+          "retries_per_commit_p99": 5,
+          "retried_commit_latency": {
+            "n": 388,
+            "min_ms": 19.404,
+            "median_ms": 129.272,
+            "p95_ms": 466.26,
+            "p99_ms": 914.456,
+            "max_ms": 1196.615,
+            "mean_ms": 174.417,
+            "stdev_ms": 153.259
+          },
+          "append_latency": {
+            "n": 400,
+            "min_ms": 14.981,
+            "median_ms": 236.364,
+            "p95_ms": 611.11,
+            "p99_ms": 968.747,
+            "max_ms": 1286.551,
+            "mean_ms": 279.806,
+            "stdev_ms": 178.877
+          },
+          "throughput_commits_per_s": 27.55,
+          "wall_s": 14.519,
+          "within_5_attempts": 393,
+          "target": {
+            "all_commits_within_attempts": 5
+          },
+          "result": "fail"
+        },
+        {
+          "writers": 16,
+          "commits_per_writer": 50,
+          "commits_ok": 800,
+          "commits_failed": 0,
+          "errors": [],
+          "attempts_per_commit": 2.978,
+          "attempts_max": 11,
+          "conflict_rate": 0.6641,
+          "retries_per_commit_p99": 7,
+          "retried_commit_latency": {
+            "n": 787,
+            "min_ms": 16.501,
+            "median_ms": 458.984,
+            "p95_ms": 1819.021,
+            "p99_ms": 3261.406,
+            "max_ms": 6025.192,
+            "mean_ms": 629.834,
+            "stdev_ms": 608.3
+          },
+          "append_latency": {
+            "n": 800,
+            "min_ms": 15.83,
+            "median_ms": 782.104,
+            "p95_ms": 2220.177,
+            "p99_ms": 3373.126,
+            "max_ms": 6246.337,
+            "mean_ms": 935.697,
+            "stdev_ms": 656.385
+          },
+          "throughput_commits_per_s": 16.43,
+          "wall_s": 48.702,
+          "within_5_attempts": 747,
+          "target": {
+            "all_commits_within_attempts": 5
+          },
+          "result": "fail"
+        }
+      ]
+    },
+    "checkpoint_cost": {
+      "local": [
+        {
+          "store": "local",
+          "commits": 1000,
+          "runs": 5,
+          "no_prior_checkpoint_worst_case": {
+            "checkpoint_version": 1000,
+            "checkpoint_bytes": 31837,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 83.549,
+              "median_ms": 103.518,
+              "max_ms": 149.535,
+              "mean_ms": 108.567,
+              "stdev_ms": 26.03
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 72.506,
+              "median_ms": 91.983,
+              "max_ms": 112.139,
+              "mean_ms": 91.725,
+              "stdev_ms": 16.106
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 10.637,
+              "median_ms": 11.535,
+              "max_ms": 37.396,
+              "mean_ms": 16.843,
+              "stdev_ms": 11.546
+            }
+          },
+          "prior_checkpoint_commits_below_head": {
+            "commits_below_head": 50,
+            "prior_version": 950,
+            "checkpoint_version": 1000,
+            "checkpoint_bytes": 31838,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 22.024,
+              "median_ms": 22.907,
+              "max_ms": 31.486,
+              "mean_ms": 24.512,
+              "stdev_ms": 3.987
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 9.361,
+              "median_ms": 12.443,
+              "max_ms": 17.789,
+              "mean_ms": 12.909,
+              "stdev_ms": 3.048
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 9.581,
+              "median_ms": 10.15,
+              "max_ms": 14.713,
+              "mean_ms": 11.603,
+              "stdev_ms": 2.411
+            }
+          },
+          "target": {
+            "spec": "none; informational, revisits D-028/D-032 (hook cost was 19-25% on MinIO)"
+          },
+          "result": "n/a"
+        },
+        {
+          "store": "local",
+          "commits": 10000,
+          "runs": 5,
+          "no_prior_checkpoint_worst_case": {
+            "checkpoint_version": 10000,
+            "checkpoint_bytes": 262203,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 811.555,
+              "median_ms": 878.654,
+              "max_ms": 930.063,
+              "mean_ms": 876.558,
+              "stdev_ms": 48.053
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 748.431,
+              "median_ms": 838.828,
+              "max_ms": 893.771,
+              "mean_ms": 835.148,
+              "stdev_ms": 56.056
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 27.011,
+              "median_ms": 39.826,
+              "max_ms": 63.124,
+              "mean_ms": 41.41,
+              "stdev_ms": 13.303
+            }
+          },
+          "prior_checkpoint_commits_below_head": {
+            "commits_below_head": 50,
+            "prior_version": 9950,
+            "checkpoint_version": 10000,
+            "checkpoint_bytes": 262198,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 69.218,
+              "median_ms": 97.951,
+              "max_ms": 132.231,
+              "mean_ms": 100.112,
+              "stdev_ms": 23.034
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 46.621,
+              "median_ms": 66.822,
+              "max_ms": 83.709,
+              "mean_ms": 65.541,
+              "stdev_ms": 13.26
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 22.597,
+              "median_ms": 31.129,
+              "max_ms": 48.522,
+              "mean_ms": 34.571,
+              "stdev_ms": 10.142
+            }
+          },
+          "target": {
+            "spec": "none; informational, revisits D-028/D-032 (hook cost was 19-25% on MinIO)"
+          },
+          "result": "n/a"
+        }
+      ],
+      "s3": [
+        {
+          "store": "s3",
+          "commits": 1000,
+          "runs": 5,
+          "no_prior_checkpoint_worst_case": {
+            "checkpoint_version": 1000,
+            "checkpoint_bytes": 31837,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 2001.292,
+              "median_ms": 2231.947,
+              "max_ms": 2345.924,
+              "mean_ms": 2188.12,
+              "stdev_ms": 132.399
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 1987.942,
+              "median_ms": 2220.165,
+              "max_ms": 2329.438,
+              "mean_ms": 2174.218,
+              "stdev_ms": 131.583
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 11.782,
+              "median_ms": 13.797,
+              "max_ms": 16.486,
+              "mean_ms": 13.902,
+              "stdev_ms": 1.697
+            }
+          },
+          "prior_checkpoint_commits_below_head": {
+            "commits_below_head": 50,
+            "prior_version": 950,
+            "checkpoint_version": 1000,
+            "checkpoint_bytes": 31839,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 127.169,
+              "median_ms": 128.89,
+              "max_ms": 136.041,
+              "mean_ms": 130.594,
+              "stdev_ms": 3.984
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 111.22,
+              "median_ms": 113.63,
+              "max_ms": 119.965,
+              "mean_ms": 114.79,
+              "stdev_ms": 3.398
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 13.565,
+              "median_ms": 15.26,
+              "max_ms": 19.856,
+              "mean_ms": 15.804,
+              "stdev_ms": 2.467
+            }
+          },
+          "target": {
+            "spec": "none; informational, revisits D-028/D-032 (hook cost was 19-25% on MinIO)"
+          },
+          "result": "n/a"
+        },
+        {
+          "store": "s3",
+          "commits": 10000,
+          "runs": 5,
+          "no_prior_checkpoint_worst_case": {
+            "checkpoint_version": 10000,
+            "checkpoint_bytes": 262203,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 20079.931,
+              "median_ms": 20700.803,
+              "max_ms": 21847.627,
+              "mean_ms": 20910.683,
+              "stdev_ms": 722.445
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 20041.851,
+              "median_ms": 20668.803,
+              "max_ms": 21801.622,
+              "mean_ms": 20862.2,
+              "stdev_ms": 724.273
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 32.0,
+              "median_ms": 46.005,
+              "max_ms": 79.573,
+              "mean_ms": 48.483,
+              "stdev_ms": 18.409
+            }
+          },
+          "prior_checkpoint_commits_below_head": {
+            "commits_below_head": 50,
+            "prior_version": 9950,
+            "checkpoint_version": 10000,
+            "checkpoint_bytes": 262248,
+            "checkpoint_total": {
+              "n": 5,
+              "min_ms": 192.391,
+              "median_ms": 234.106,
+              "max_ms": 254.278,
+              "mean_ms": 226.833,
+              "stdev_ms": 23.018
+            },
+            "of_which_load_and_verify": {
+              "n": 5,
+              "min_ms": 157.366,
+              "median_ms": 171.123,
+              "max_ms": 197.491,
+              "mean_ms": 174.413,
+              "stdev_ms": 16.372
+            },
+            "of_which_encode_and_put": {
+              "n": 5,
+              "min_ms": 34.859,
+              "median_ms": 36.615,
+              "max_ms": 83.155,
+              "mean_ms": 52.42,
+              "stdev_ms": 23.486
+            }
+          },
+          "target": {
+            "spec": "none; informational, revisits D-028/D-032 (hook cost was 19-25% on MinIO)"
+          },
+          "result": "n/a"
+        }
+      ]
+    }
+  }
+}
