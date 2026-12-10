@@ -234,3 +234,26 @@ goal, the owned paths and the done-when check, and ends with the agent-contract 
 | The Wikimedia stream is down or rate-limited in CI | CI uses the recorded fixture; the live stream runs only in `make demo` |
 | Chaos tests are flaky | Seeded randomness. Every failing seed is logged and becomes a regression test |
 | Scope creep from the 8-week spec | Stretch list is explicit. Nothing in it starts before M7 is green |
+
+## 10. Trimmed process (2026-12-10, user request; overrides sections 5 and 7 where they conflict)
+
+M0-M3 took about 11 hours, most of it in verify loops (M3: 4 rounds of a 5-lens panel, 30+ mutants a round).
+From M4 on, the loop per milestone is fixed and short:
+
+| Step | Bound |
+|---|---|
+| Design | One page in `docs/design/`, one reviewer (Fable or Opus), no second design round |
+| Build | Tests first; one builder per unit; `make check` green |
+| Verify | One round: Neon review plus one Claude lens. One mutation per new suite. A second round only for a blocking finding |
+| Gates | `make check` per commit; `make it` once per milestone; `make chaos` only when commit, conflict or store code changed |
+| Evidence | RED, GREEN, mutation and perf text files; figures reuse `results/evidence-pack/figures/` |
+
+Scope cuts:
+- M5 T51 and M6 T60 merge into one `maintain` unit (compact, checkpoint, vacuum).
+- T61 chaos covers the spec's 5 failure modes plus kill and drop mid-put; no 50-scenario target.
+- T70 and T71 are done (`results/evidence-pack/figures/`): copy to `docs/figures/` at M7 instead of redrawing. T72 uses
+  `results/evidence-pack/table_demo.py` on LocalStore and MinIO instead of a GIF. T73 folds into the README.
+- Postgres stays in stretch S1 (catalog CAS), the one place it fits this design.
+
+Docker: MinIO with `/data` on tmpfs is ready in 0.76 s and leaves nothing on disk (`results/evidence-pack/docker-run.txt`).
+Measure the chaos run's data size before moving `docker-compose.yml` to tmpfs. Remove the image when the project is done.

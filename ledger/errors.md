@@ -2,6 +2,13 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-018 (2026-12-10) `test_threads_racing_appends_and_deletes_keep_every_invariant[memory]` was flaky
+- Symptom: 2 failures in 30 runs, at `assert acked(journal, "compact")`.
+- Root cause: On MemoryStore the racing deletes can empty the table, so the maintainer's last pass had nothing to compact
+  (22 of 22 failing runs in 150 diagnostic runs ended with 0 live files). Test-side, not a library bug.
+- Fix: assert `acked(journal, "compact") or len(latest.files) < 2` (fe79140). Check: 30/30 after the fix
+  (docs/evidence/m6/flaky-loop-after-fix.txt).
+
 ## E-015 (2026-12-10) The CI agent could not commit: the pre-commit hook stashes unstaged files
 - Symptom: The cicd-engineer staged only Makefile and ci.yml. The hook ran `make check` against a tree without the uncommitted M3
   library and failed.

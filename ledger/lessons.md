@@ -2,6 +2,11 @@
 
 Mistakes to learn from. Newest on top. Format: pattern, why it happened, the check that now catches it.
 
+## L-014 (2026-12-10) Assert what a background actor did only when its precondition held
+- Pattern: a test required the maintainer to have compacted, but racing deletes could leave nothing to compact.
+- Why: the assertion encoded the usual schedule, not the contract. A "failed once in two runs" note (M5) waited a milestone for a loop.
+- Check: a timing-sensitive failure gets a 30-run loop and a diagnosis script at once, with both saved as evidence.
+
 ## L-001 (2026-12-09) Parallel agents must own disjoint paths and run the gate on the whole tree
 - Pattern: An agent's file passed its own checks but failed the repo-wide formatter, which another agent added at the same time.
 - Why: Gates are repo-wide but briefs were path-scoped.

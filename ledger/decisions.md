@@ -2,6 +2,14 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-034 (2026-12-10) A blind append without a Txn is at-least-once when the caller retries an unknown outcome
+- Context: T61 mode 7. `commit()` resolves its own write through commit_id only when the store answers 412 to its own retry. If the
+  put's error reaches the caller (connection dropped, put may have landed), a caller-level retry of a Txn-less append can land twice.
+- Options: (a) keep it and document; (b) make every append carry a generated Txn; (c) re-read the log for the commit_id after an error.
+- Pick: (a). Delta and Iceberg give the same contract: idempotency comes from the app id + version (Txn), which the ingest job always
+  uses. (b) adds a txn entry per append to every snapshot; (c) only moves the unknown window, it cannot close it.
+- Reversible: yes, (c) can be added inside `commit()` later. Decided by: orchestrator, from the Fable T61 finding; README states it.
+
 ## D-033 (2026-12-10) M5 pipeline design: crash-only ingest with a resume lookback, maintain owns checkpoints, retention vacuum
 Source: docs/design/05-pipeline.md (approved after one Fable review), workflow wf_3165174f-9d5.
 - **The live resume skips events (Fable, measured live).** The SSE id is the delivered event's Kafka timestamp + 1 ms, and the server
