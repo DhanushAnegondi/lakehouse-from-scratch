@@ -74,3 +74,8 @@
   (12 s at 60, 44-56 s at 150, up to 300k GETs). O8 now samples checkpoints, checkpoints+1 and 20 even versions: 4.5 s at 150. Unit tests
   updated (regex accepts the earlier detection point); the mutation "no pinned loads" is still caught. L-013.
 - Fast-forwarded the fix branch cae6e68 into m5-pipeline and removed the worktree.
+- Committed aa2be18. The first pre-commit make check failed once (output not captured; likely the timing-sensitive
+  test_threads_racing_appends_and_deletes_keep_every_invariant[memory] the fix agent also saw fail once); a rerun gave 1077 passed.
+  Open item: watch that test for flakiness in M6 (T61).
+- Running make it + make chaos on aa2be18 with a 2 h background limit.
+- make it 36, make chaos 6 passed in 19 min 19 s on aa2be18. Merged M5 to main.
