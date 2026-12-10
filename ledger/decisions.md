@@ -2,6 +2,16 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-026 (2026-12-10) M2 fixes from the Neon code review
+Source: docs/evidence/m2/review-code-neon.md, verified by the fix panel.
+- A commit with several `Txn`s skips only when every one is already committed; a partial overlap raises
+  `ConcurrentTransaction`. Two `Txn`s for one `app_id` raise `ValueError` before any skip decision, whatever the log holds.
+- `catch_up(..., limit=1000)` stops after `limit` winners and returns the consistent snapshot it reached. A warm
+  `snapshot()` returns while writers outrun its reads; in `commit()` the next claim loses and counts toward `max_attempts`.
+- The encoder drops `data_change` only when it is exactly `True`; `RetryPolicy` refuses `max_attempts < 1` and negative
+  delays, and caps the backoff shift.
+- Reversible: yes. Decided by: python-agent, Neon fix round.
+
 ## D-025 (2026-12-10) M2 concurrency design (ADR-002) and build choices
 Source: docs/design/02-concurrency.md (approved after Fable and Opus design reviews), workflow wf_880f26f8-27b.
 - ADR-002: OCC with put-if-absent plus rebase, not a lease object or a lock table. Both alternatives still need the conditional PUT for

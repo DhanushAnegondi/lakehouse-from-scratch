@@ -26,8 +26,12 @@ class RetryPolicy:
     rng: Callable[[], float] = random.random
     sleep: Callable[[float], None] = time.sleep
 
+    def __post_init__(self) -> None:
+        if self.max_attempts < 1 or self.base_ms < 0 or self.cap_ms < 0:
+            raise ValueError(f"retry needs max_attempts >= 1 and base_ms, cap_ms >= 0: {self}")
+
     def backoff_s(self, attempt: int) -> float:
-        return self.rng() * min(self.cap_ms, self.base_ms << (attempt - 1)) / 1000
+        return self.rng() * min(self.cap_ms, self.base_ms << min(attempt - 1, 30)) / 1000
 
 
 def check_writable(read: Snapshot) -> None:
@@ -38,10 +42,13 @@ def check_writable(read: Snapshot) -> None:
 
 
 def committed_txn(snap: Snapshot, actions: Iterable[Action]) -> tuple[Txn, Txn] | None:
-    for ours in actions:
-        if isinstance(ours, Txn) and (done := snap.txns.get(ours.app_id)) and done.version >= ours.version:
-            return ours, done
-    return None
+    txns = [a for a in actions if isinstance(a, Txn)]
+    if len({a.app_id for a in txns}) != len(txns):
+        raise ValueError(f"a commit holds one Txn per app_id: {txns}")
+    found = [(a, d) for a in txns if (d := snap.txns.get(a.app_id)) and d.version >= a.version]
+    if found and len(found) < len(txns):
+        raise Conflict("ConcurrentTransaction", snap.version)
+    return found[0] if found else None
 
 
 def check_live(live: Mapping[str, Add], actions: Iterable[Action], gone: Callable[[str], Exception]) -> None:

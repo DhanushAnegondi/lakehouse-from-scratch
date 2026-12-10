@@ -41,3 +41,8 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 ## L-008 (2026-12-10) A writer must never be able to produce a log its own reader rejects
 - Pattern: Strict decode (M1) plus a lax encode let a bad Txn brick the table.
 - Check now: encode-then-decode round trip inside `write_commit` before the claim.
+
+## L-009 (2026-12-10) Every loop that waits on other writers needs a bound, including "read until NotFound"
+- Pattern: `catch_up` was correct and linearizable, but it had no upper bound. A reader slower than the writers could spin forever, and that spin also bypassed `RetryPolicy.max_attempts`.
+- Why: The tests modelled writers that stop. Nobody modelled a writer that outruns the reader.
+- Check now: The `Firehose` test store (tests/builders.py) produces a new winner on every GET. Any new catch-up-style loop gets a firehose test with a GET guard, so a regression fails fast instead of hanging.

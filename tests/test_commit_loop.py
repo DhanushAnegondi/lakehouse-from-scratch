@@ -31,9 +31,11 @@ from tests.builders import (
     C,
     Clock,
     D,
+    Firehose,
     Sleeps,
     genesis,
     log_keys,
+    put_commit,
 )
 from tests.builders import commit as build_commit
 
@@ -406,6 +408,48 @@ def test_case_11_txn_winners(
     assert (C in live(store)) == (version is not None)
 
 
+@pytest.mark.parametrize("logged", [None, 3, 9], ids=["none-done", "one-done", "both-done"])
+def test_two_txns_for_one_app_are_refused_whatever_the_log_holds(logged: int | None) -> None:
+    store = at_v1()
+    if logged is not None:
+        store.seed(2, build_commit(1002, Txn("a", logged)))
+    txn = stage(store, Add(C, 1), Txn("a", 5), Txn("a", 1))
+    with pytest.raises(ValueError, match="one Txn per app_id"):
+        commit(store, ROOT, txn, Clock(5000), policy(Sleeps()))
+    assert log_keys(store, ROOT) == keys_up_to(1 if logged is None else 2)
+
+
+MULTI_TXN = [
+    pytest.param((Txn("j", 5), Txn("k", 1)), None, id="every-txn-done-skips"),
+    pytest.param((Txn("j", 5),), ("ConcurrentTransaction", 2, None), id="one-txn-done-conflicts"),
+    pytest.param(
+        (Txn("j", 5), Txn("k", 0)), ("ConcurrentTransaction", 2, None), id="one-done-one-older-conflicts"
+    ),
+]
+
+
+@pytest.mark.parametrize("rebased", [False, True], ids=["in-read", "on-rebase"])
+@pytest.mark.parametrize(("winner", "conflict"), MULTI_TXN)
+def test_a_commit_with_several_txns_skips_only_when_every_one_is_done(
+    winner: tuple[Action, ...], conflict: tuple[str, int, None] | None, rebased: bool
+) -> None:
+    store = at_v1()
+    if not rebased:
+        store.seed(2, build_commit(1002, *winner))
+    txn = stage(store, Add(C, 1), Txn("j", 5), Txn("k", 1))
+    if rebased:
+        store.seed(2, build_commit(1002, *winner))
+    if conflict is None:
+        assert commit(store, ROOT, txn, Clock(5000), policy(Sleeps())) is None
+    else:
+        with pytest.raises(Conflict) as raised:
+            commit(store, ROOT, txn, Clock(5000), policy(Sleeps()))
+        assert (raised.value.kind, raised.value.version, raised.value.path) == conflict
+    assert len(store.claims) == int(rebased)
+    assert log_keys(store, ROOT) == keys_up_to(2)
+    assert C not in live(store)
+
+
 def test_a_txn_already_in_the_read_snapshot_skips_without_any_claim() -> None:
     store = at_v1()
     store.seed(2, build_commit(1002, Txn("j", 5)))
@@ -479,3 +523,31 @@ def test_a_lost_claim_whose_version_then_reads_as_missing_is_a_corrupt_table_not
     store.put_if_absent(f"{ROOT}/_log/{1:020d}.json", encode_commit(build_commit(1001, Add(A, 1), Add(B, 1))))
     with pytest.raises(CorruptTable):
         commit(store, ROOT, stage(store, Add(C, 1)), Clock(5000), policy(Sleeps()))
+
+
+@pytest.mark.timeout(30)
+def test_a_firehose_of_winners_exhausts_the_attempts_instead_of_catching_up_forever() -> None:
+    store = Firehose(ROOT)
+    put_commit(store, ROOT, 0, genesis(1000))
+    put_commit(store, ROOT, 1, build_commit(1001, Add(A, 1)))
+    txn = stage(store, Add(C, 1))
+    put_commit(store, ROOT, 2, build_commit(1002, Add("data/fire2", 1)))
+    store.next = 3
+    with pytest.raises(VersionExists, match="lost all 2 attempts"):
+        commit(store, ROOT, txn, Clock(5000), policy(Sleeps(), max_attempts=2))
+    store.next = None
+    assert C not in live(store)
+
+
+@pytest.mark.parametrize(
+    ("max_attempts", "base_ms", "cap_ms"),
+    [(0, 10, 1000), (1, -1, 1000), (1, 10, -1)],
+    ids=["no-attempts", "negative-base", "negative-cap"],
+)
+def test_a_retry_policy_out_of_bounds_is_refused(max_attempts: int, base_ms: int, cap_ms: int) -> None:
+    with pytest.raises(ValueError):
+        RetryPolicy(max_attempts=max_attempts, base_ms=base_ms, cap_ms=cap_ms)
+
+
+def test_backoff_of_any_attempt_number_stays_within_the_cap() -> None:
+    assert RetryPolicy(rng=lambda: 1.0).backoff_s(2**64) == 1.0

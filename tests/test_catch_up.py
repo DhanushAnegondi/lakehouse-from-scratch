@@ -1,3 +1,4 @@
+import pyarrow as pa
 import pytest
 
 from lakelog.actions import Add, Remove, Version
@@ -5,7 +6,8 @@ from lakelog.errors import CorruptTable
 from lakelog.log import catch_up, load_snapshot
 from lakelog.replay import replay
 from lakelog.store import MemoryStore, ObjectInfo
-from tests.builders import A, B, C, D, commit, genesis, log, put_commit
+from lakelog.table import Table
+from tests.builders import A, B, C, Clock, D, Firehose, commit, genesis, log, put_commit
 
 LOG = log(
     genesis(1000),
@@ -118,3 +120,33 @@ def test_catch_up_of_an_undecodable_winner_raises_corrupt_table() -> None:
     store.put_if_absent("t/_log/00000000000000000004.json", b"not json\n")
     with pytest.raises(CorruptTable):
         catch_up(store, "t", replay(LOG))
+
+
+def test_catch_up_stops_at_its_limit_with_the_consistent_snapshot_reached_so_far() -> None:
+    store = Gets()
+    fill(store)
+    snap, winners = catch_up(store, "t", replay(LOG[:1]), limit=2)
+    assert (snap, winners) == (replay(LOG[:3]), LOG[1:3])
+    assert len(store.keys) == 2
+
+
+def test_catch_up_counts_the_lost_version_toward_its_limit() -> None:
+    store = Gets()
+    fill(store)
+    snap, winners = catch_up(store, "t", replay(LOG[:1]), LOG[1][1], limit=1)
+    assert (snap, winners) == (replay(LOG[:2]), LOG[1:2])
+    assert store.keys == []
+
+
+@pytest.mark.timeout(30)
+def test_a_warm_handle_returns_a_snapshot_while_writers_outrun_its_reads() -> None:
+    store = Firehose("t", max_log_gets=100_000)
+    table = Table.create(store, "t", pa.schema([("id", pa.string())]), clock=Clock(1000))
+    table.snapshot()
+    put_commit(store, "t", 1, commit(1001, Add("data/fire1", 1)))
+    store.next = 2
+    first = table.snapshot()
+    second = table.snapshot()
+    store.next = None
+    assert 0 < first.version < second.version
+    assert first == load_snapshot(store, "t", first.version)

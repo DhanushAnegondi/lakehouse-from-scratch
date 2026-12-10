@@ -2,6 +2,12 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-014 (2026-12-10) Workflow `agentType: 'python-agent'` not found
+- Symptom: the M2 Neon-fix workflow failed at its first agent: "agent type 'python-agent' not found".
+- Root cause: Unishare agents live in nested folders (`.claude/agents/uni-de/python-agent.md`), which the workflow agent registry does not load. Only built-in types are registered.
+- Fix: briefs now say "Act as the agent defined in .claude/agents/<pack>/<name>.md (read it)" and drop `agentType`.
+- Check: the relaunched run (wf_5c21d1ab-cf2) got past its first agent.
+
 ## E-013 (2026-12-10) Fix rounds ran out of wall time before committing
 - Symptom: verify-loop fix agents for M2 rounds 1 and 2 returned with GREEN `make check` but uncommitted work, because the
   25-minute chaos suite was still running.

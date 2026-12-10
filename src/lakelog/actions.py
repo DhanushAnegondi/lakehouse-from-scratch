@@ -193,7 +193,8 @@ def _action_json(a: Action | Unknown) -> dict[str, Any]:
 
 def _flat_json(a: Add | Remove | Protocol | Txn | Unknown | CommitInfo) -> dict[str, Any]:
     # A field equal to its declared default is left out, so M1 commits keep their bytes.
-    return {f.name: v for f in dataclasses.fields(a) if (v := getattr(a, f.name)) != f.default}
+    fields = dataclasses.fields(a)
+    return {f.name: v for f in fields if (type(v := getattr(a, f.name)), v) != (type(f.default), f.default)}
 
 
 def encode_commit(commit: Commit) -> bytes:

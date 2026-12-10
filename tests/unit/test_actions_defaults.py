@@ -1,7 +1,9 @@
 import pytest
 
-from lakelog.actions import Add, Commit, CommitInfo, Remove, decode_commit, encode_commit
+from lakelog.actions import Add, Commit, CommitInfo, Remove, Version, decode_commit, encode_commit
 from lakelog.errors import CorruptTable
+from lakelog.log import write_commit
+from lakelog.store import MemoryStore
 
 M1_BYTES = (
     b'{"commit_info":{"commit_id":"c","operation":"append","timestamp_ms":1}}\n'
@@ -53,3 +55,12 @@ def test_defaults_are_true_and_none() -> None:
 def test_a_data_change_that_is_not_a_bool_is_corrupt(line: bytes) -> None:
     with pytest.raises(CorruptTable):
         decode_commit(b'{"commit_info":{"commit_id":"c","operation":"append","timestamp_ms":1}}\n' + line)
+
+
+@pytest.mark.parametrize("value", [0, 1], ids=["int-0", "int-1"])
+def test_a_data_change_that_is_not_a_bool_is_refused_before_it_is_written(value: int) -> None:
+    store = MemoryStore()
+    staged = Commit(CommitInfo(1, "append", "c"), (Add("data/a", 1, data_change=value),))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="no reader can decode"):
+        write_commit(store, "t", Version(0), staged)
+    assert store.list("t/") == []

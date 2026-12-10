@@ -11,7 +11,7 @@ from lakelog.actions import (
     Version,
     encode_commit,
 )
-from lakelog.store import ObjectStore
+from lakelog.store import MemoryStore, ObjectStore
 
 
 def f(id: int, name: str, type: Primitive | tuple[Field, ...]) -> Field:
@@ -88,3 +88,19 @@ def at_v1_with_a_and_b(store: ObjectStore, root: str = "t") -> None:
 class Sleeps(list[float]):
     def __call__(self, seconds: float) -> None:
         self.append(seconds)
+
+
+class Firehose(MemoryStore):
+    def __init__(self, root: str, max_log_gets: int = 5000) -> None:
+        super().__init__()
+        self.root, self.max_log_gets = root, max_log_gets
+        self.next: int | None = None
+        self.log_gets = 0
+
+    def get(self, key: str) -> bytes:
+        if self.next is not None and "/_log/" in key:
+            self.log_gets += 1
+            assert self.log_gets <= self.max_log_gets, "the log was read without end"
+            put_commit(self, self.root, self.next, commit(1000 + self.next, Add(f"data/fire{self.next}", 1)))
+            self.next += 1
+        return super().get(key)

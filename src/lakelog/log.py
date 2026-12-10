@@ -56,15 +56,16 @@ def load_snapshot(store: ObjectStore, root: str, version: Version | None = None)
 
 
 def catch_up(
-    store: ObjectStore, root: str, base: Snapshot, first: Commit | None = None
+    store: ObjectStore, root: str, base: Snapshot, first: Commit | None = None, *, limit: int = 1000
 ) -> tuple[Snapshot, list[tuple[Version, Commit]]]:
     winners = [] if first is None else [(Version(base.version + 1), first)]
-    while True:
+    while len(winners) < limit:
         version = Version(base.version + 1 + len(winners))
         try:
             winners.append((version, read_commit(store, root, version)))
         except NotFound:
-            return replay(winners, base), winners
+            break
+    return replay(winners, base), winners
 
 
 def write_commit(store: ObjectStore, root: str, version: Version, commit: Commit) -> None:
