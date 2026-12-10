@@ -1,0 +1,24 @@
+rev a01b460 2026-12-10T17:54:56+00:00 loadavg 6.01 6.30 6.59; baseline load is a remote-desktop streamer (sunshine, ~2.5 cores) outside this project
+uv run python bench/run.py
+commit latency [local]       median_ms=5.303  p95_ms=10.393  p99_ms=23.627  put_commit_median=2.121  put_data_median=1.804  result=n/a
+snapshot load [local]        commits=10000  ckpt_median_ms=60.853  ckpt_gets=54  replay_median_ms=731.022  replay_gets=10003  result=pass
+checkpoint [local] 1000 no_pr median_ms=103.518  load_median_ms=91.983  put_median_ms=11.535  bytes=31837
+checkpoint [local] 1000 prior median_ms=22.907  load_median_ms=12.443  put_median_ms=10.15  bytes=31838
+checkpoint [local] 10000 no_pr median_ms=878.654  load_median_ms=838.828  put_median_ms=39.826  bytes=262203
+checkpoint [local] 10000 prior median_ms=97.951  load_median_ms=66.822  put_median_ms=31.129  bytes=262198
+commit latency [s3]          median_ms=15.46  p95_ms=21.161  p99_ms=24.434  put_commit_median=4.895  put_data_median=4.561  result=pass
+snapshot load [s3]           commits=10000  ckpt_median_ms=176.907  ckpt_gets=54  replay_median_ms=21324.369  replay_gets=10003  result=pass
+checkpoint [s3] 1000 no_pr   median_ms=2231.947  load_median_ms=2220.165  put_median_ms=13.797  bytes=31837
+checkpoint [s3] 1000 prior   median_ms=128.89  load_median_ms=113.63  put_median_ms=15.26  bytes=31839
+checkpoint [s3] 10000 no_pr  median_ms=20700.803  load_median_ms=20668.803  put_median_ms=46.005  bytes=262203
+checkpoint [s3] 10000 prior  median_ms=234.106  load_median_ms=171.123  put_median_ms=36.615  bytes=262248
+conflicts [s3] W=1           attempts_per_commit=1.0  conflict_rate=0.0  retries_p99=0  commits_per_s=66.16  attempts_max=1  result=pass
+conflicts [s3] W=2           attempts_per_commit=1.34  conflict_rate=0.2537  retries_p99=2  commits_per_s=52.44  attempts_max=3  result=pass
+conflicts [s3] W=4           attempts_per_commit=1.82  conflict_rate=0.4505  retries_p99=3  commits_per_s=45.87  attempts_max=5  result=pass
+conflicts [s3] W=8           attempts_per_commit=2.402  conflict_rate=0.5838  retries_p99=5  commits_per_s=27.55  attempts_max=7  result=fail
+conflicts [s3] W=16          attempts_per_commit=2.978  conflict_rate=0.6641  retries_p99=7  commits_per_s=16.43  attempts_max=11  result=fail
+wrote /home/user/Downloads/DE_Projects/lakehouse-from-scratch/bench/results.json (quick=False)
+
+real	8m39.488s
+user	5m40.954s
+sys	1m15.284s
