@@ -31,7 +31,7 @@ Every decision, newest on top. Format: id, date, context, options, pick, why, re
 Source: docs/design/05-pipeline.md (approved after one Fable review), workflow wf_3165174f-9d5.
 - **The live resume skips events (Fable, measured live).** The SSE id is the delivered event's Kafka timestamp + 1 ms, and the server
   restarts at the first event with dt >= that timestamp. Same-millisecond siblings and late events after the cut are never sent, and
-  nothing is redelivered (8 of 8 live cuts lost the sibling). Pick: every resume rewinds the id by L = 5000 ms (`--lookback-ms`), and
+  nothing is redelivered (8 of 8 live cuts lost the sibling per the review; the filed probe outputs hold 7 of them, M7 audit). Pick: every resume rewinds the id by L = 5000 ms (`--lookback-ms`), and
   dedupe drops the repeats: first copy wins inside a batch, and a table probe `scan(filter=[meta.dt >= min, meta.id in ids])` covers
   repeats across batches. The FixtureSource models the measured rule.
 - Txn(app_id, version = batch counter, cursor = JSON {id, n, dup, drop}). The cursor never moves backward. A second skipped append in one
