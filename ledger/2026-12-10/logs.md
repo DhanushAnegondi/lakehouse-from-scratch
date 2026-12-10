@@ -100,3 +100,5 @@
 - Fix round: Opus code agent (src/jobs/tests, red/green, make it) and Opus docs agent (README, figure-style exemption per PLAN T71) in parallel.
   Chaos reruns after, because commit.py changes.
 - Fix round: docs (Opus) and code (Opus, RED 15 -> GREEN, 7244439). make chaos 35 on 7244439, equivalence 12, check 1094, links 104 OK. Merging M7.
+- Pushed all branches with a repo-scoped fine-grained token (E-005 resolved). README: Data section, milestone and merge
+  table, CI badge; stale push-blocked lines removed. 203 README links resolve.

@@ -1,5 +1,7 @@
 # lakelog: a lakehouse table format from scratch
 
+[![ci](https://github.com/DhanushAnegondi/lakehouse-from-scratch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DhanushAnegondi/lakehouse-from-scratch/actions/workflows/ci.yml)
+
 `lakelog` is a small Python library that turns a folder of Parquet files on object storage into a table. Each commit is
 one JSON file in `_log/`, and the store's put-if-absent picks the one writer that gets each version. Readers replay the
 log, or a Parquet checkpoint plus the tail of the log, into an immutable snapshot. On top of that it has optimistic
@@ -29,9 +31,9 @@ It follows the DE Proving Ground spec de-01 ("a mini Delta/Iceberg in Python"), 
   `Txn(app_id, version)` for an idempotent append. The ingest job always does ([D-034](ledger/decisions.md),
   [chaos report](docs/evidence/m6/chaos-report.md), mode 7). The double landing is derived from the code path of
   `commit()`. No test demonstrates it. Mode 7 tests the `Txn` case.
-- **CI is defined but has never run on GitHub.** [.github/workflows/ci.yml](.github/workflows/ci.yml) has three jobs,
-  but the push to GitHub is blocked by a token permission ([E-005](ledger/errors.md)). Every gate result in this README
-  is a local run, piped to a file under [docs/evidence/](docs/evidence/).
+- **Gate results are local runs.** Every number in this README comes from a local run piped to a file under
+  [docs/evidence/](docs/evidence/). CI ([ci.yml](.github/workflows/ci.yml)) runs on each push to `main`. Its current
+  result is the badge above.
 
 ## Demo
 
@@ -117,6 +119,34 @@ The as-built stack. Jobs sit outside the library, and `lakelog` never imports `j
 | [`errors.py`](src/lakelog/errors.py) | 41 | `Conflict`, `VersionExists`, `CorruptTable` and the other errors |
 
 Line counts are `wc -l src/lakelog/*.py` at this commit.
+
+## Data
+
+The table holds edits from the Wikimedia [EventStreams](https://stream.wikimedia.org/?doc) `recentchange` stream, one
+row per event ([source card](docs/sources/wikimedia-eventstreams.md)).
+
+| Input | What it is |
+|---|---|
+| Live | Server-sent events from `stream.wikimedia.org/v2/stream/recentchange`, read with a descriptive User-Agent |
+| Fixture | [tests/fixtures/recentchange.jsonl](tests/fixtures/recentchange.jsonl): 300 real events captured once, so tests and `make ingest ARGS="--source fixture"` need no network |
+
+Table schema ([jobs/ingest_wikimedia.py](jobs/ingest_wikimedia.py), `SCHEMA`):
+
+| Column | Type | Note |
+|---|---|---|
+| `meta` | struct `id` string, `dt` string, `offset` int64, `partition` int64 | `meta.id` is the dedupe key; `meta.dt` is normalised to UTC |
+| `id`, `type`, `namespace`, `title`, `wiki`, `server_name` | int64 / string | As sent by Wikimedia |
+| `bot`, `minor` | bool | |
+| `length`, `revision` | struct `old`, `new` int64 | |
+| `timestamp` | int64 | Event time, epoch seconds |
+| `user_hash` | string | First 12 hex chars of SHA-256 of the user name. The name itself is never stored |
+| `_cursor` | string | The SSE event id the row came from; the resume cursor is committed with the rows |
+
+Cleaning, per event: canary events are dropped. An event whose values do not fit the schema is dropped and counted;
+more than 10% of a batch of 100 or more dropped stops the job. Each batch is deduped on
+`meta.id`, within the batch and against rows already in the table (a stats-pruned scan from the batch's earliest
+`meta.dt`). That catches the events a restart re-reads through its 5 s lookback ([D-033](ledger/decisions.md)). A live
+run of 12 batches of 67 events landed 469 rows with 469 distinct `meta.id`, 335 duplicates removed and 0 dropped ([live-ingest.txt](docs/evidence/m5/live-ingest.txt)).
 
 ## How it works, in figures
 
@@ -420,7 +450,6 @@ behaviour ([G-008](ledger/good-choices.md)).
 
 | Item | Status |
 |---|---|
-| A CI run on GitHub | Workflow defined; push blocked ([E-005](ledger/errors.md)) |
 | Partitioning | Stats pruning instead ([D-019](ledger/decisions.md)) |
 | Tombstone expiry and checkpoint cleanup | Open, with a trigger ([D-033](ledger/decisions.md)) |
 | Group commit | Stretch ([D-035](ledger/decisions.md)) |
@@ -459,9 +488,6 @@ uv run python -c "import boto3, os; boto3.client('s3', endpoint_url=os.environ['
 make ingest ARGS="--source fixture --table s3://lakelog/tables/wikimedia"
 ```
 
-The GitHub repository is created, but the push is blocked ([E-005](ledger/errors.md)), so the clone URL works only
-after the first push.
-
 ## Tests and checks
 
 | Command | Runs | Last captured result |
@@ -477,7 +503,7 @@ during M6, before the demo and its smoke test existed. `make check` and `make eq
 the `make check` count includes the demo smoke test. The pre-commit hook runs
 `make check` before each commit and push ([.pre-commit-config.yaml](.pre-commit-config.yaml)). The CI workflow runs
 `make check`, then `make it` and `make equivalence` in parallel, with actions pinned to commit SHAs
-([ci.yml](.github/workflows/ci.yml), [D-012](ledger/decisions.md)). It has not run yet.
+([ci.yml](.github/workflows/ci.yml), [D-012](ledger/decisions.md)).
 
 ## How it was built
 
@@ -486,6 +512,20 @@ and a review. M6 had tests, the build and a review. The plan and the process are
 skills and models are listed in [docs/tooling.md](docs/tooling.md). The project memory is in [ledger/](ledger/):
 [decisions](ledger/decisions.md), [errors](ledger/errors.md), [lessons](ledger/lessons.md) and
 [good choices](ledger/good-choices.md).
+
+Each milestone was built on its own branch and merged to `main` with `--no-ff`, so each merge commit on `main` marks
+one milestone. Every branch is on GitHub.
+
+| Milestone | Merge | Branch commits | What landed | `make check` / `make it` at merge |
+|---|---|---|---|---|
+| M0 | `6afaeca` (first commit) | | Scaffold, plan, ledger, CI | |
+| M1 | `7101b61` | 9 | Actions, stores, replay, snapshot, append and scan | 242 / 30 |
+| M2 | `f8eed99` | 5 | `put_if_absent` on S3, conflict rules, retry with rebase, `Txn` | 511 / 31 |
+| M3 | `261150c` | 13 | Time travel by timestamp, Parquet checkpoints | 673 / 33 |
+| M4 | `247c98e` | 7 | Schema evolution by field id, file stats, scan pruning | 948 / 34 |
+| M5 | `ed00f60` | 7 | Ingest, maintain and dq jobs | 1043 / 36 |
+| M6 | `d60599a` | 8 | 29 fault scenarios, benchmarks against the spec SLOs | 1077 / 36 |
+| M7 | `7023354` | 5 | README, figures, demo, final review fixes | 1094 / 36 |
 
 ## Repository layout
 
@@ -501,4 +541,4 @@ skills and models are listed in [docs/tooling.md](docs/tooling.md). The project 
 | `docs/figures/` | The figures above and their HTML sources |
 | `docs/sources/` | Source cards: S3 and MinIO conditional writes, Delta protocol, Wikimedia EventStreams, Parquet stats |
 | `ledger/` | Decisions, errors, lessons, good choices, session logs |
-| `.github/workflows/` | CI, not yet run |
+| `.github/workflows/` | CI |
