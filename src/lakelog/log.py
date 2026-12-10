@@ -191,6 +191,9 @@ def _pinned(store: ObjectStore, root: str, version: Version) -> Snapshot:
         commits = (listing or _listing(store, root))[0]
         if not commits or version > max(commits):
             raise NotFound(f"version {version} is past the latest listed commit") from None
+    try:  # listed, so it may have landed after our 404; commits are immutable, so a second miss is a hole
+        return _replay_to(store, root, base, version)
+    except NotFound:
         raise CorruptTable(f"a version below {version} is missing from {root}/_log/") from None
 
 

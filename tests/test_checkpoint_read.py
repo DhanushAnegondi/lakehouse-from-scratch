@@ -92,7 +92,9 @@ DAMAGE: dict[str, Callable[[ObjectStore], None]] = {
     "not-parquet": ckpt20(lambda b: b"garbage"),
     "header-count-off-by-one": ckpt20(lambda b: doctor(b, header("adds", 19))),
     "extra-column": ckpt20(with_extra_column),
-    "foreign-commit-id": ckpt20(lambda b: doctor(b, header("commit_id", "another-history"))),
+    "another-history": lambda s: s.put(
+        ckpt_key("t", 20), grown(MemoryStore(), 25).store.get(ckpt_key("t", 20))
+    ),
     "foreign-timestamp": ckpt20(lambda b: doctor(b, header("timestamp_ms", 1))),
     "reader-two-protocol": ckpt20(lambda b: doctor(b, reader_two)),
     "checkpoint-deleted": lambda s: s.delete(ckpt_key("t", 20)),
@@ -200,14 +202,21 @@ def test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_lis
     assert found.index("pointer_stale") < found.index("tail_cut")
 
 
-def test_a_pinned_load_with_its_checkpoint_deleted_anchors_on_the_next_listed_one() -> None:
+@pytest.mark.parametrize(
+    ("damage", "c1_gets"),
+    [(lambda s: s.delete(ckpt_key("t", 20)), 1), (lambda s: s.put(ckpt_key("t", 20), b"torn"), 2)],
+    ids=["deleted", "torn-and-listed"],
+)
+def test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one(
+    damage: Callable[[ObjectStore], None], c1_gets: int
+) -> None:
     store = MemoryStore()
     grown(store, 35)
-    store.delete(ckpt_key("t", 20))
+    damage(store)
     counted = Requests(store)
     assert load_snapshot(counted, "t", Version(25)) == replayed(store, "t", 25)
     assert counted.lists() == 1
-    expected = [ckpt_key("t", 20), ckpt_key("t", 10), *logs(*range(10, 26))]
+    expected = [ckpt_key("t", 20)] * c1_gets + [ckpt_key("t", 10), *logs(*range(10, 26))]
     assert sorted(counted.gets()) == sorted(expected)
 
 
@@ -219,6 +228,39 @@ def test_a_pinned_load_past_the_latest_is_not_found_and_over_a_hole_is_corrupt(s
     with pytest.raises(CorruptTable):
         load_snapshot(store, "t", Version(25))
     assert load_snapshot(store, "t", Version(22)) == replayed(store, "t", 22)
+
+
+def test_a_hole_above_the_pointed_checkpoint_ends_latest_reads_below_it(store: ObjectStore) -> None:
+    grown(store, 25)
+    store.delete(log_key("t", 23))
+    assert load_snapshot(store, "t") == replayed(store, "t", 22)  # accepted cost, design 03 section 6
+    store.delete(pointer_key("t"))
+    with pytest.raises(CorruptTable):
+        load_snapshot(store, "t")
+
+
+class LandsAfterTheMiss(Requests):
+    def __init__(self, inner: ObjectStore, version: int) -> None:
+        super().__init__(inner)
+        self.version: int | None = version
+
+    def get(self, key: str) -> bytes:
+        try:
+            return super().get(key)
+        except NotFound:
+            if self.version is not None and key == log_key("t", self.version):
+                put_commit(self.inner, "t", self.version, commit(5000, Add("data/late", 1)))
+                self.version = None
+            raise
+
+
+@pytest.mark.parametrize("top", [5, 25], ids=["no-checkpoint", "past-a-checkpoint"])
+def test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it(top: int) -> None:
+    inner = MemoryStore()
+    grown(inner, top)
+    assert load_snapshot(LandsAfterTheMiss(inner, top + 1), "t", Version(top + 1)) == replayed(
+        inner, "t", top + 1
+    )
 
 
 def test_open_checks_existence_with_one_get_of_version_zero_and_no_list() -> None:

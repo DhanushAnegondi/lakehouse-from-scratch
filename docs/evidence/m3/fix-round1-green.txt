@@ -1,0 +1,37 @@
+# M3 fix round 1 GREEN, 2026-12-10T04:42:17Z, on 38395b2 + fix
+$ make check
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+66 files already formatted
+uv run mypy
+Success: no issues found in 51 source files
+uv run pytest
+================ 655 passed, 39 deselected in 117.52s (0:01:57) ================
+
+$ make up && make it && make down
+================ 33 passed, 661 deselected in 128.93s (0:02:08) ================
+
+# Survivors re-run on the fixed src (scratch copy, one mutant at a time)
+== mutant: m19 _anchor tries only the first candidate (src/lakelog/log.py) -> tests/test_checkpoint_read.py
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+1 failed, 51 passed in 15.32s -> CAUGHT
+== mutant: m27 hook takes commit_id from winners[0] (src/lakelog/table.py) -> tests/test_checkpoint_write.py
+FAILED tests/test_checkpoint_write.py::test_a_committer_rebased_onto_a_multiple_checkpoints_its_own_commit
+1 failed, 13 passed in 3.14s -> CAUGHT
+== mutant: identity check disabled (src/lakelog/log.py) -> tests/test_checkpoint_read.py
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-another-history]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-foreign-timestamp]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-another-history]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-foreign-timestamp]
+4 failed, 48 passed in 17.89s -> CAUGHT
+== mutant: _non_null disabled (src/lakelog/checkpoint.py) -> tests/unit/test_checkpoint_codec.py
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[required-field-null]
+1 failed, 24 passed in 19.88s -> CAUGHT
+
+# Verifier repro b.py section 5 (pinned read racing a writer)
+== 5 pinned read races a writer: GET v=404, then commit lands, then LIST
+snapshot(version=6) while v6 is being committed (top was 5) -> snapshot v6
+  same call again -> snapshot v6
+snapshot(version=26) while v26 is being committed (top was 25) -> snapshot v26
+  same call again -> snapshot v26

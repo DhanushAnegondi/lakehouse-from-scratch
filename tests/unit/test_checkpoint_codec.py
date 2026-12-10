@@ -162,6 +162,7 @@ GATE: dict[str, Callable[[bytes], bytes]] = {
     "negative-size": lambda b: doctor(b, set_in("add", "size", -1)),
     "path-outside-table": lambda b: doctor(b, set_in("add", "path", "../escape")),
     "metadata-not-json": lambda b: doctor(b, bad_metadata),
+    "required-field-null": lambda b: doctor(b, set_in("tombstone", "removed_ms", None)),
 }
 
 

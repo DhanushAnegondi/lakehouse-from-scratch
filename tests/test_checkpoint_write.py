@@ -11,7 +11,7 @@ import pytest
 from lakelog.actions import Add, Txn, Version
 from lakelog.commit import RetryPolicy, Transaction, commit
 from lakelog.errors import NotFound
-from lakelog.log import load_snapshot
+from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
 from tests.builders import Clock, Sleeps, log_key
@@ -198,23 +198,38 @@ def test_checkpointers_racing_a_committer_leave_every_version_loading_exactly(tm
 
 
 class RivalsFirst(Requests):
-    def __init__(self, inner: MemoryStore) -> None:
+    def __init__(self, inner: MemoryStore, at: int, rivals: int) -> None:
         super().__init__(inner)
+        self.at, self.rivals = at, rivals
         self.armed = False
 
     def put_if_absent(self, key: str, data: bytes) -> None:
-        if self.armed and key == log_key("t", 6):
+        if self.armed and key == log_key("t", self.at):
             self.armed = False
             rival = Table.open(self.inner, "t", clock=Clock(1000))
-            for i in range(24):
+            for i in range(self.rivals):
                 rival.append(batch(1000 + i))
         super().put_if_absent(key, data)
+
+
+def test_a_committer_rebased_onto_a_multiple_checkpoints_its_own_commit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    inner = MemoryStore()
+    grown(inner, 8)
+    store = RivalsFirst(inner, at=9, rivals=1)
+    table = Table.open(store, "t", clock=Clock(1000), retry=RetryPolicy(sleep=Sleeps()))
+    table.snapshot()
+    store.armed = True
+    assert table.append(batch(8)) == 10
+    assert read_checkpoint(inner, "t", Version(10)) == replayed(inner, "t", 10)
+    assert warnings(caplog) == []
 
 
 def test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkpoint() -> None:
     inner = MemoryStore()
     grown(inner, 5)
-    store = RivalsFirst(inner)
+    store = RivalsFirst(inner, at=6, rivals=24)
     table = Table.open(store, "t", clock=Clock(1000), retry=RetryPolicy(sleep=Sleeps()))
     table.snapshot()
     store.armed = True

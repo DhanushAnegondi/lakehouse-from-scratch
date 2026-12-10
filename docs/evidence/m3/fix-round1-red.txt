@@ -1,0 +1,31 @@
+# M3 fix round 1 RED, 2026-12-10T04:30:31Z, src at 38395b2 (unchanged), new tests added
+$ uv run pytest -q tests/test_checkpoint_read.py tests/test_checkpoint_write.py tests/unit/test_checkpoint_codec.py
+E           lakelog.errors.CorruptTable: a version below 6 is missing from t/_log/
+E           lakelog.errors.CorruptTable: a version below 26 is missing from t/_log/
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[no-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[past-a-checkpoint]
+2 failed, 89 passed in 35.25s
+
+# Survivors re-run against the new tests (scratch copy, one mutant at a time; src unfixed)
+== mutant: m19 _anchor tries only the first candidate (src/lakelog/log.py) -> tests/test_checkpoint_read.py
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[no-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[past-a-checkpoint]
+3 failed, 49 passed in 18.62s -> CAUGHT
+== mutant: m27 hook takes commit_id from winners[0] (src/lakelog/table.py) -> tests/test_checkpoint_write.py
+FAILED tests/test_checkpoint_write.py::test_a_committer_rebased_onto_a_multiple_checkpoints_its_own_commit
+1 failed, 13 passed in 3.01s -> CAUGHT
+== mutant: identity check disabled (src/lakelog/log.py) -> tests/test_checkpoint_read.py
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-another-history]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-foreign-timestamp]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-another-history]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-foreign-timestamp]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[no-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_of_a_version_landing_between_its_404_and_the_list_returns_it[past-a-checkpoint]
+6 failed, 46 passed in 20.04s -> CAUGHT
+== mutant: _non_null disabled (src/lakelog/checkpoint.py) -> tests/unit/test_checkpoint_codec.py
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[required-field-null]
+1 failed, 24 passed in 18.55s -> CAUGHT
+# identity-check mutant, another-history row: fails on the data assert, not only on the warning
+>       assert load_snapshot(store, "t") == replayed(store, "t", 25)
+E       AssertionError: assert Snapshot(vers...pingproxy({})) == Snapshot(vers...pingproxy({}))
