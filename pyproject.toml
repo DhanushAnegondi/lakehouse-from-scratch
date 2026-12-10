@@ -26,7 +26,7 @@ dev = [
 
 [tool.ruff]
 line-length = 110
-extend-exclude = ["docs"]  # design docs and verbatim captured prototypes are not project code
+extend-exclude = ["docs", "results"]  # design docs and verbatim captured prototypes are not project code
 
 [tool.ruff.lint.isort]
 known-first-party = ["lakelog", "tests"]
