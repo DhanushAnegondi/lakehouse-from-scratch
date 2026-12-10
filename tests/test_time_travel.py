@@ -4,6 +4,7 @@ import pytest
 
 from lakelog.actions import Version
 from lakelog.errors import CorruptTable, NotFound
+from lakelog.log import load_snapshot, version_at
 from lakelog.store import LocalStore, MemoryStore, ObjectStore
 from lakelog.table import Table
 from tests.builders import Clock, log_key
@@ -82,6 +83,26 @@ def test_as_of_across_a_hole_below_the_latest_is_corrupt_not_a_wrong_version(sto
         store.delete(log_key("t", v))
     with pytest.raises(CorruptTable):
         table.snapshot(as_of=1003)
+
+
+def test_as_of_with_version_zero_missing_below_the_latest_is_corrupt(store: ObjectStore) -> None:
+    table = grown(store, 12)
+    table.snapshot()
+    store.delete(log_key("t", 0))
+    with pytest.raises(CorruptTable):
+        table.snapshot(as_of=1005)
+    with pytest.raises(CorruptTable):
+        version_at(store, "t", 1005, load_snapshot(store, "t"))
+
+
+def test_as_of_before_a_table_of_one_version_is_not_found_without_reading_version_zero() -> None:
+    inner = MemoryStore()
+    table = Table.create(inner, "t", SCHEMA, clock=Clock(1000))
+    table.snapshot()
+    store = table.store = Requests(inner)
+    with pytest.raises(NotFound):
+        table.snapshot(as_of=999)
+    assert store.gets() == [log_key("t", 1)]
 
 
 def test_a_pinned_or_as_of_read_of_the_cached_latest_version_returns_the_cache() -> None:

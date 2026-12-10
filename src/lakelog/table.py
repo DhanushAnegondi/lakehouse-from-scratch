@@ -176,6 +176,8 @@ class Table:
         if version - base.version > INTERVAL:
             base = load_snapshot(self.store, self.path, Version(version - 1))
         snap, winners = catch_up(self.store, self.path, base, limit=version - base.version)
+        if snap.version != version:  # a GET missed a written commit; never point back at an older one
+            raise NotFound(f"caught up to {snap.version}, not {version}")
         self._persist(snap, winners[-1][1].info.commit_id)
 
     def _persist(self, snap: Snapshot, commit_id: str) -> None:

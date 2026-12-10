@@ -1,0 +1,42 @@
+# RED: Neon findings 1, 2, 3, 5, 6, tests written first, before any src change (branch m3-checkpoints at 8a02a3d)
+# uv run pytest -q --tb=line tests/unit/test_actions_arrow_safe.py tests/unit/test_checkpoint_codec.py tests/test_time_travel.py tests/test_checkpoint_read.py tests/test_checkpoint_write.py
+E   AssertionError: assert ['t/_log/0000...24.json', ...] == ['t/_log/0000...24.json', ...]
+      
+      At index 8 diff: 't/_log/09223372036854775808.checkpoint.parquet' != 't/_log/_last_checkpoint'
+      Left contains one more item: 't/_log/_last_checkpoint'
+      Use -v to get more diff
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/09223372036854775808.checkpoint.parquet: NotFound('t/_log/09223372036854775808.checkpoint.parquet')
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_checkpoint_read.py:140: AssertionError: assert ['t/_log/0000...24.json', ...] == ['t/_log/0000...24.json', ...]
+E   OSError: [Errno 36] File name too long: '/tmp/pytest-of-user/pytest-1038/test_a_pointer_or_pinned_versi0/t/_log/1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.checkpoint.parquet'
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+/usr/lib/python3.12/pathlib.py:1015: OSError: [Errno 36] File name too long: '/tmp/pytest-of-user/pytest-1038/test_a_pointer_or_pinned_versi0/t/_log/1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.checkpoint.parquet'
+E   assert [7, 9] == [9]
+      
+      At index 0 diff: 7 != 9
+      Left contains one more item: 9
+      Use -v to get more diff
+------------------------------ Captured log call -------------------------------
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+INFO     lakelog.checkpoint:log.py:77 checkpoint written
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_checkpoint_write.py:354: assert [7, 9] == [9]
+=========================== short test summary info ============================
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[commit-info-id-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[protocol-reader-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[protocol-writer-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_a_hand_written_commit_holding_an_unsafe_value_is_corrupt[writer-version-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_a_hand_written_commit_id_holding_a_lone_surrogate_is_corrupt
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[negative-header-version]
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[path-both-added-and-tombstoned]
+FAILED tests/test_time_travel.py::test_as_of_with_version_zero_missing_below_the_latest_is_corrupt[memory]
+FAILED tests/test_time_travel.py::test_as_of_with_version_zero_missing_below_the_latest_is_corrupt[local]
+FAILED tests/test_time_travel.py::test_as_of_before_a_table_of_one_version_is_not_found_without_reading_version_zero
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[memory-pointer-version-2**63]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[local-pointer-version-2**63]
+FAILED tests/test_checkpoint_read.py::test_a_pointer_or_pinned_version_too_long_for_a_file_name_never_reaches_the_store
+FAILED tests/test_checkpoint_write.py::test_a_hook_whose_catch_up_stops_short_of_its_version_writes_nothing_and_warns
+14 failed, 145 passed in 21.39s

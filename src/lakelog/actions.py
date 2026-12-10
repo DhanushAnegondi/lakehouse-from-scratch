@@ -97,6 +97,7 @@ class Protocol:
     min_writer_version: int
 
     def __post_init__(self) -> None:
+        _arrow_safe(ints=(self.min_reader_version, self.min_writer_version))
         if min(self.min_reader_version, self.min_writer_version) < 1:
             raise ValueError(f"protocol versions must be at least 1: {self}")
 
@@ -126,7 +127,7 @@ class CommitInfo:
     read_version: int | None = None
 
     def __post_init__(self) -> None:
-        _arrow_safe(ints=(self.timestamp_ms,))
+        _arrow_safe(self.commit_id, ints=(self.timestamp_ms,))
 
 
 Action = Add | Remove | Metadata | Protocol | Txn

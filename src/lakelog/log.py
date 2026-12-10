@@ -96,16 +96,19 @@ def version_at(store: ObjectStore, root: str, as_of: int, latest: Snapshot) -> V
         raise NotFound(f"{as_of} is after the latest commit at {latest.timestamp_ms}; use snapshot()")
     if as_of == latest.timestamp_ms:
         return latest.version
-    if as_of < read_commit(store, root, Version(0)).info.timestamp_ms:
+
+    def stamp(version: int) -> int:
+        try:
+            return read_commit(store, root, Version(version)).info.timestamp_ms
+        except NotFound:
+            raise CorruptTable(f"version {version} is missing below {latest.version}") from None
+
+    if latest.version == 0 or as_of < stamp(0):
         raise NotFound(f"table did not exist at {as_of}")
     lo, hi = 0, int(latest.version)  # stamps strictly increase: ts(lo) <= as_of < ts(hi)
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        try:
-            stamp = read_commit(store, root, Version(mid)).info.timestamp_ms
-        except NotFound:
-            raise CorruptTable(f"version {mid} is missing below {latest.version}") from None
-        lo, hi = (mid, hi) if stamp <= as_of else (lo, mid)
+        lo, hi = (mid, hi) if stamp(mid) <= as_of else (lo, mid)
     return Version(lo)
 
 
@@ -144,7 +147,7 @@ def _pointer(store: ObjectStore, root: str) -> Version | None:
         version = json.loads(data)["version"]
     except (KeyError, RecursionError, TypeError, ValueError):
         version = None
-    if type(version) is not int or version < 0:
+    if type(version) is not int or not 0 <= version < 2**63:
         warn(root, None, "invalid", f"unparsable {pointer_key(root)}: {data[:100]!r}")
         return None
     return Version(version)
@@ -175,8 +178,8 @@ def _latest(store: ObjectStore, root: str) -> Snapshot:
 
 
 def _pinned(store: ObjectStore, root: str, version: Version) -> Snapshot:
-    if version < 0:
-        raise NotFound(f"version {version} is negative")
+    if not 0 <= version < 2**63:
+        raise NotFound(f"version {version} is outside 0..2**63-1")
     listing = None
     base = None
     if version >= INTERVAL:

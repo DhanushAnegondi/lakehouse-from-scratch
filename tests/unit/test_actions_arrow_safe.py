@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 import pytest
 
-from lakelog.actions import Add, CommitInfo, Remove, Txn, decode_commit
+from lakelog.actions import Add, CommitInfo, Protocol, Remove, Txn, decode_commit
 from lakelog.errors import CorruptTable
 
 LONE = os.fsdecode(b"\xff")
@@ -19,6 +19,9 @@ UNSAFE: dict[str, Callable[[], object]] = {
     "txn-version-2**63": lambda: Txn("ingest", 2**63),
     "commit-info-timestamp-2**63": lambda: CommitInfo(2**63, "append", "c"),
     "commit-info-timestamp-below-int64": lambda: CommitInfo(-(2**63) - 1, "append", "c"),
+    "commit-info-id-surrogate": lambda: CommitInfo(1000, "append", LONE),
+    "protocol-reader-2**63": lambda: Protocol(2**63, 1),
+    "protocol-writer-2**63": lambda: Protocol(1, 2**63),
 }
 
 
@@ -35,14 +38,25 @@ def test_the_int64_and_unicode_edges_a_checkpoint_can_hold_are_accepted() -> Non
     assert Txn("é", INT64_MAX, "").cursor == ""
     assert CommitInfo(INT64_MAX, "append", "c").timestamp_ms == INT64_MAX
     assert CommitInfo(-INT64_MAX - 1, "append", "c").timestamp_ms == -INT64_MAX - 1
+    assert CommitInfo(1000, "append", "é\U0001f600").commit_id == "é\U0001f600"
+    assert Protocol(INT64_MAX, INT64_MAX).min_writer_version == INT64_MAX
 
 
 @pytest.mark.parametrize(
     "line",
-    [b'{"add":{"path":"data/a","size":9223372036854775808}}', b'{"txn":{"app_id":"\\udcff","version":1}}'],
-    ids=["size-2**63", "escaped-lone-surrogate"],
+    [
+        b'{"add":{"path":"data/a","size":9223372036854775808}}',
+        b'{"txn":{"app_id":"\\udcff","version":1}}',
+        b'{"protocol":{"min_reader_version":1,"min_writer_version":9223372036854775808}}',
+    ],
+    ids=["size-2**63", "escaped-lone-surrogate", "writer-version-2**63"],
 )
 def test_a_hand_written_commit_holding_an_unsafe_value_is_corrupt(line: bytes) -> None:
     info = b'{"commit_info":{"commit_id":"k","operation":"append","timestamp_ms":2000}}\n'
     with pytest.raises(CorruptTable):
         decode_commit(info + line + b"\n")
+
+
+def test_a_hand_written_commit_id_holding_a_lone_surrogate_is_corrupt() -> None:
+    with pytest.raises(CorruptTable):
+        decode_commit(b'{"commit_info":{"commit_id":"\\udcff","operation":"append","timestamp_ms":2000}}\n')

@@ -99,6 +99,8 @@ def _snapshot(rows: list[dict[str, Any]]) -> tuple[Snapshot, str]:
             raise ValueError(
                 f"{len(found[column])} {column} rows, {len(kept[column])} unique, {header[count]} in header"
             )
+    if header["version"] < 0 or kept["add"].keys() & kept["tombstone"].keys():
+        raise ValueError(f"version {header['version']} is negative or a path is both added and tombstoned")
     snap = Snapshot(
         Version(header["version"]),
         header["timestamp_ms"],

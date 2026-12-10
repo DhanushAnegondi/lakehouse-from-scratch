@@ -123,6 +123,7 @@ UNPARSABLE = {
     "pointer-version-float": b'{"version": 20.0}',
     "pointer-version-negative": b'{"version": -1}',
     "pointer-not-an-object": b"[20]",
+    "pointer-version-2**63": b'{"version": 9223372036854775808}',
 }
 
 
@@ -138,6 +139,21 @@ def test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_f
     expected = [pointer_key("t"), ckpt_key("t", 20), *logs(*range(20, 27))]
     assert sorted(counted.gets()) == sorted(expected)
     assert warnings(caplog) == ["invalid"]
+
+
+def test_a_pointer_or_pinned_version_too_long_for_a_file_name_never_reaches_the_store(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = LocalStore(tmp_path)
+    grown(store, 25)
+    store.put(pointer_key("t"), b'{"version":%d}' % 10**300)
+    assert load_snapshot(store, "t") == replayed(store, "t", 25)
+    assert warnings(caplog) == ["invalid"]
+    for version in (2**63, 10**300):
+        counted = Requests(store)
+        with pytest.raises(NotFound):
+            load_snapshot(counted, "t", Version(version))
+        assert counted.calls == []
 
 
 def test_an_invalid_newest_listed_checkpoint_falls_back_to_the_next_listed_one(

@@ -316,3 +316,41 @@ def test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkp
     counted = Requests(inner)
     assert load_snapshot(counted, "t", Version(30)) == replayed(inner, "t", 30)
     assert sorted(counted.gets()) == sorted([ckpt_key("t", 30), log_key("t", 30)])
+
+
+class RivalsCheckpointThenOneMiss(Requests):
+    def __init__(self, inner: MemoryStore) -> None:
+        super().__init__(inner)
+        self.armed = False
+        self.reads_of_8 = 0
+
+    def put_if_absent(self, key: str, data: bytes) -> None:
+        if self.armed and key == log_key("t", 6):
+            self.armed = False
+            rival = Table.open(self.inner, "t", clock=Clock(1000))
+            for i in range(4):
+                rival.append(batch(1000 + i))
+            rival.checkpoint()
+        super().put_if_absent(key, data)
+
+    def get(self, key: str) -> bytes:
+        if key == log_key("t", 8):
+            self.reads_of_8 += 1
+            if self.reads_of_8 == 2:  # the rebase reads it; the hook's catch-up misses it once
+                raise NotFound(key)
+        return super().get(key)
+
+
+def test_a_hook_whose_catch_up_stops_short_of_its_version_writes_nothing_and_warns(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    inner = MemoryStore()
+    grown(inner, 5)
+    store = RivalsCheckpointThenOneMiss(inner)
+    table = Table.open(store, "t", clock=Clock(1000), retry=RetryPolicy(sleep=Sleeps()))
+    table.snapshot()
+    store.armed = True
+    assert table.append(batch(5)) == 10
+    assert checkpointed(inner) == [9]
+    assert pointer(inner) == {"version": 9}
+    assert warnings(caplog) == ["failed"]
