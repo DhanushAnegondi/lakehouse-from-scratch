@@ -2,6 +2,14 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-030 (2026-12-10) Follow PLAN section 10 (trimmed process) from M4 on
+- Context: PLAN.md section 10 was added in another session at the user's request. It caps each milestone at a one-page design with
+  one reviewer, one builder per unit, and one verify round (Neon plus one Claude lens). It runs chaos only when commit, conflict or
+  store code changed, and reuses results/evidence-pack figures and its demo.
+- Pick: This session follows it from M4 on. M3 finishes under the old loop because its verify rounds had already run.
+- Fallout: results/ is excluded from ruff (it is that session's working area) and not ignored by git.
+- Decided by: the user (PLAN section 10); recorded by the orchestrator.
+
 ## D-029 (2026-12-10) Accept that a log restore that keeps commit 0 can slip past the checkpoint identity check
 - Context: The round-3 fix checks commit 0's `table_id` before a handle persists a checkpoint from its cache. That catches a table recreated
   with `Table.create`. Fable (re-verify round 4) showed that a log restored to an earlier version and then diverging keeps the same

@@ -52,3 +52,11 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
   then every reader trusts it. An identity check against the new commit passed because the header carried the writer's own fresh commit_id.
 - Why: A checkpoint validates its header, not the base it was folded from.
 - Check now: Before a cached base is persisted, it is re-checked against the stored commit at base.version (round-3 repair S1).
+
+## L-011 (2026-12-10) "Unreachable" is a claim about today's stores, not about every store
+- Pattern: Round 2 deleted the hook's `snap.version != version` guard as unreachable. Neon then reached it with a store that misses one GET.
+  The approved design had asked for that guard. A transient 404 on read-after-write is legal on some object stores and proxies.
+- Why: The mutation lens rated a guard that no test can trigger as "equivalent" and the ponytail lens deleted it. Nobody checked the
+  guard against the design or against fault injection.
+- Check now: A defensive guard that the design asks for stays in. If no test can reach it, write a fault-injecting store to reach it.
+  Do not delete it.

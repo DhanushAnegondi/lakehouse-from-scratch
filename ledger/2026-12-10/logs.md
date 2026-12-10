@@ -27,3 +27,16 @@
   corrected the ADR-003 cost to ~19-25% (at the trigger's edge).
 - The agents committed through clean worktrees because the other session's results/ failed ruff. Added `results/` to .git/info/exclude
   (local only; ruff respects it), so make check is green in the shared tree.
+- Neon M3 review (gemini-4-neon-high) on 8a02a3d: APPROVE WITH CHANGES. 4 should-fix (long-int pointer, as_of with commit 0 missing,
+  restore the hook's version guard, O8 not implemented) and 3 nits. Saved to docs/evidence/m3/review-code-neon.md. Waiting for the
+  running chaos to finish before fixing, because the code would change under the run.
+- Gates at 8a02a3d: make it 33 passed; make chaos 6 passed in 20 min 31 s (docs/evidence/m3/chaos.txt).
+- Neon-fix workflow wf_981e980a-cf6: python-agent fixes 1-3, 5, 6; pipeline-tester builds O8; then a Fable and Opus re-verify and a fold.
+  After it, the orchestrator reruns chaos with O8.
+- wf_981e980a-cf6: Neon fixes 40a938c (1, 2, 3, 5, 6), O8 f66529c, fold 7d8cd10. In the fold, Fable showed O8 passed when no checkpoint
+  was used, so O8 now requires a valid checkpoint at every multiple of K. make check: 692 passed.
+- Found PLAN.md section 10 (trimmed process from M4 on, a user request in another session) and results/evidence-pack (that session's
+  figures and demo). Removed my .git/info/exclude entry; results/ is now in ruff extend-exclude instead (8699be6). Following section 10
+  from M4 on.
+- Running make it and make chaos with O8 on 8699be6.
+- Gates at 8699be6: make it 33 passed; make chaos 6 passed in 29 min 08 s with O8 (docs/evidence/m3/chaos-o8.txt). Merged M3 to main.
