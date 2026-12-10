@@ -522,6 +522,9 @@ def main() -> int:
     )
     out = Path(args.out or Path(__file__).parent / ("results-quick.json" if quick else "results.json"))
     started = datetime.now(UTC)
+    # Read before the run: the tree or the load can change while it runs.
+    hw, sha = hardware(), git("rev-parse", "--short", "HEAD")
+    dirty = bool(git("status", "--porcelain", "--", "src", "bench"))
     results: Json = dict(commit_latency={}, snapshot_load={}, conflict_rate={}, checkpoint_cost={})
     for name in stores:
         with open_store(name) as store:
@@ -581,9 +584,9 @@ def main() -> int:
             pyarrow=pa.__version__,
             boto3=boto3.__version__,
             botocore=botocore.__version__,
-            lakelog_sha=git("rev-parse", "--short", "HEAD"),
-            lakelog_tree_dirty=bool(git("status", "--porcelain", "--", "src", "bench")),
-            hardware=hardware(),
+            lakelog_sha=sha,
+            lakelog_tree_dirty=dirty,
+            hardware=hw,
             os=platform.platform(),
             python=sys.version.split()[0],
             stores=stores,
