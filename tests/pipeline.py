@@ -31,7 +31,7 @@ def iso(ms: int) -> str:
 
 
 def cursor_ms(sse_id: str) -> int:
-    return min(int(e["timestamp"]) for e in json.loads(sse_id) if "timestamp" in e)
+    return max(int(e["timestamp"]) for e in json.loads(sse_id) if "timestamp" in e)
 
 
 def resent(cut: int, lookback_ms: int = 1000) -> int:

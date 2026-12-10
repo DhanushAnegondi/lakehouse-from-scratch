@@ -12,8 +12,10 @@ from lakelog.store import LocalStore, ObjectStore, S3Store
 
 def store_at(uri: str) -> tuple[ObjectStore, str]:
     if uri.startswith("s3://"):
-        bucket, _, key = uri.removeprefix("s3://").partition("/")
+        bucket, _, key = uri.removeprefix("s3://").rstrip("/").partition("/")
         prefix, _, name = key.rpartition("/")
+        if not bucket or not name:
+            raise ValueError(f"{uri!r}: use s3://bucket/[prefix/]table")
         client = boto3.client("s3", endpoint_url=os.environ.get("LAKELOG_S3_ENDPOINT"))
         return S3Store(client, bucket, prefix), name
     path = Path(uri)

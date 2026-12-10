@@ -222,6 +222,18 @@ def test_the_next_checkpoint_supersedes_a_corrupt_pointed_one(caplog: pytest.Log
     assert warnings(caplog) == []
 
 
+@pytest.mark.parametrize("damage", ["corrupt", "missing"])
+def test_a_checkpoint_repairs_the_pointed_one_when_it_does_not_load(damage: str) -> None:
+    store = MemoryStore()
+    table = grown(store, 20)
+    if damage == "corrupt":
+        store.put(ckpt_key("t", 20), b"corrupt")
+    else:
+        store.delete(ckpt_key("t", 20))
+    assert table.checkpoint() == 20
+    assert read_checkpoint(store, "t", Version(20)) == replayed(store, "t", 20)
+
+
 @pytest.mark.timeout(60)
 def test_concurrent_checkpointers_of_one_version_write_equal_bytes(tmp_path: Path) -> None:
     store = LocalStore(tmp_path)

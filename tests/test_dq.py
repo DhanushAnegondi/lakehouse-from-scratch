@@ -150,3 +150,50 @@ def test_dq_flags_a_stale_table(tmp_path: Path, capsys: pytest.CaptureFixture[st
 
 def test_dq_exits_two_without_a_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert dq(tmp_path / "wikimedia", capsys)[0] == 2
+
+
+@pytest.mark.parametrize("spec", ["fixtur", "live:x", "fixtures:x"])
+def test_dq_exits_two_on_an_unknown_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], spec: str
+) -> None:
+    assert dq(ingested(tmp_path), capsys, source=spec)[0] == 2
+
+
+def test_dq_skips_blank_fixture_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    spaced = tmp_path / "spaced.jsonl"
+    spaced.write_text("\n" + FIXTURE_PATH.read_text().replace("\n", "\n\n", 3) + "\n  \n")
+    assert dq(ingested(tmp_path), capsys, source=f"fixture:{spaced}")[0] == 0
+
+
+def test_dq_reports_a_commit_missing_below_a_checkpoint_as_failed_checks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    uri = ingested(tmp_path)
+    assert local_table(uri).checkpoint() == 6
+    (uri / "_log" / f"{2:020d}.json").unlink()
+    code, rows = dq(uri, capsys, source="live")
+    assert code == 1
+    assert sorted(rows) == CHECKS
+    assert "fail" in rows["C3"]
+    assert "fail" in rows["C4"]
+
+
+BAD_COUNTS = {
+    "no-cursor": None,
+    "empty-object": "{}",
+    "no-drop": '{"id":"x","n":0,"dup":0}',
+    "n-false": '{"id":"x","n":false,"dup":0,"drop":0}',
+    "negative": '{"id":"x","n":-1,"dup":-1,"drop":0}',
+    "a-list": "[]",
+}
+
+
+@pytest.mark.parametrize("found", BAD_COUNTS.values(), ids=BAD_COUNTS.keys())
+def test_dq_c4_fails_a_batch_without_valid_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], found: str | None
+) -> None:
+    uri = tmp_path / "wikimedia"
+    Table.create(LocalStore(tmp_path), uri.name, SCHEMA).append(SCHEMA.empty_table(), Txn(APP, 1, found))
+    code, rows = dq(uri, capsys, source="live")
+    assert code == 1
+    assert "fail" in rows["C4"]

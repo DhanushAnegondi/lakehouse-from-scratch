@@ -39,6 +39,7 @@ from lakelog.log import (
     latest_listed,
     load_snapshot,
     new_data_path,
+    read_checkpoint,
     read_commit,
     read_commits,
     read_pointer,
@@ -187,7 +188,10 @@ class Table:
     def checkpoint(self) -> Version:
         snap = load_snapshot(self.store, self.path)  # cold, never this handle's cache (D-029, L-010)
         check_writable(snap)
-        if read_pointer(self.store, self.path) == snap.version:
+        if (
+            read_pointer(self.store, self.path) == snap.version
+            and read_checkpoint(self.store, self.path, snap.version) is not None
+        ):
             return snap.version
         table_id = replay([(Version(0), read_commit(self.store, self.path, Version(0)))]).metadata.table_id
         if table_id != snap.metadata.table_id:  # L-011: never publish another table's state under this path

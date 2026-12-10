@@ -1,4 +1,5 @@
 import argparse
+import functools
 import hashlib
 import http.client
 import json
@@ -80,7 +81,7 @@ def normal_dt(dt: Any) -> str | None:
         parsed = datetime.fromisoformat(dt) if isinstance(dt, str) else None
         if parsed is None or parsed.tzinfo is None:
             return None
-        return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        return parsed.astimezone(UTC).isoformat(timespec="milliseconds").removesuffix("+00:00") + "Z"
     except (ValueError, OverflowError):  # past year 1 or 9999 in UTC
         return None
 
@@ -93,7 +94,21 @@ def dt_ms(event: dict[str, Any]) -> int | None:
 
 def cursor_ms(sse_id: str) -> int | None:
     stamps = [int(e["timestamp"]) for e in json.loads(sse_id) if "timestamp" in e]
-    return min(stamps) if stamps else None
+    return max(stamps) if stamps else None  # the stream head: a quiet DC's entry stays old
+
+
+def advance_cursor(prev: str | None, nxt: str) -> str:
+    if prev is None:
+        return nxt
+    merged = {(e.get("topic"), e.get("partition")): e for e in json.loads(prev)}
+    for e in json.loads(nxt):
+        old = merged.get((e.get("topic"), e.get("partition")))
+        if old is None or "timestamp" not in old or int(e.get("timestamp", -1)) > int(old["timestamp"]):
+            merged[(e.get("topic"), e.get("partition"))] = e
+    entries = list(merged.values())
+    if entries == json.loads(nxt):
+        return nxt
+    return prev if entries == json.loads(prev) else json.dumps(entries, separators=(",", ":"))
 
 
 def rewind(sse_id: str, lookback_ms: int) -> str:
@@ -117,7 +132,7 @@ def _fits(value: Any, kind: pa.DataType, nullable: bool) -> bool:
 
 
 def _pair(value: Any) -> Any:
-    value = value or {}
+    value = {} if value is None else value
     return {"old": value.get("old"), "new": value.get("new")} if isinstance(value, dict) else value
 
 
@@ -204,10 +219,10 @@ class SseSource:
                 with self.opener(self._request(last), timeout=60) as response:
                     resumed = last
                     for sse_id, found in _frames(response):
-                        if resumed is not None:
+                        if resumed is not None and dt_ms(found) is not None:
                             self._check_gap(resumed, found)
                             resumed = None
-                        last, pause = sse_id, 1.0
+                        last, pause = advance_cursor(last, sse_id), 1.0
                         yield sse_id, found
                 reason = "eof"
             except urllib.error.HTTPError as e:
@@ -327,8 +342,8 @@ def ingest(
         version = txn.version if txn else 0
         cursor = json.loads(txn.cursor)["id"] if txn and txn.cursor else None
         for batch in _batches(source.events(cursor), batch_events, batch_seconds, clock):
-            # A batch of re-sent events ends before the committed cursor: keep that one, never move back.
-            last = max(filter(None, (batch[-1][0], cursor)), key=lambda i: cursor_ms(i) or 0)
+            seen = (sse_id for sse_id, _ in batch[1:])
+            last = functools.reduce(advance_cursor, seen, advance_cursor(cursor, batch[0][0]))
             if _commit(table, app_id, version + 1, batch, last) is None:
                 skipped += 1
                 if skipped == 2:  # one late PUT of a dead life explains one skip; a second is a twin
@@ -368,6 +383,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         source = _source(args.source, args)
         store, root = store_at(args.table)
+    except ValueError as e:
+        logger.error("bad arguments: %s", e, extra={"lakelog": {"outcome": "stopped", "error": repr(e)}})
+        return 2
+    try:
         ingest(
             store,
             root,
@@ -377,7 +396,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch_seconds=args.batch_seconds,
             max_batches=args.max_batches,
         )
-    except (ValueError, SourceRefused, DropBreaker, SchemaMismatch, SourceGap, Conflict) as e:
+    except (SourceRefused, DropBreaker, SchemaMismatch, SourceGap, Conflict) as e:
         logger.error("ingest stopped: %r", e, extra={"lakelog": {"outcome": "stopped", "error": repr(e)}})
         return 2
     except Exception as e:

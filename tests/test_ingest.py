@@ -18,6 +18,7 @@ from jobs.ingest_wikimedia import (
     SourceGap,
     SourceRefused,
     SseSource,
+    advance_cursor,
     clean,
     ingest,
     main,
@@ -175,12 +176,23 @@ DROPPED: dict[str, dict[str, Any]] = {
     "title-with-a-lone-surrogate": RAW | {"title": "T\ud800"},
     "dt-before-year-1-in-utc": RAW | {"meta": RAW["meta"] | {"dt": "0001-01-01T00:00:00+05:00"}},
     "dt-after-year-9999-in-utc": RAW | {"meta": RAW["meta"] | {"dt": "9999-12-31T23:59:59-05:00"}},
+    "length-false": RAW | {"length": False},
+    "length-zero": RAW | {"length": 0},
+    "revision-empty-string": RAW | {"revision": ""},
+    "revision-empty-list": RAW | {"revision": []},
 }
 
 
 @pytest.mark.parametrize("raw", DROPPED.values(), ids=DROPPED.keys())
 def test_clean_drops_canaries_and_malformed_events(raw: dict[str, Any]) -> None:
     assert clean(raw, sse_id(T0)) is None
+
+
+def test_clean_zero_pads_a_year_below_1000_so_dt_strings_stay_ordered() -> None:
+    early = clean(RAW | {"meta": RAW["meta"] | {"dt": "0500-01-01T00:00:00+00:00"}}, sse_id(T0))
+    assert early is not None
+    assert early["meta"]["dt"] == "0500-01-01T00:00:00.000Z"
+    assert early["meta"]["dt"] < CLEANED["meta"]["dt"]
 
 
 def test_clean_hashes_a_user_name_holding_a_lone_surrogate() -> None:
@@ -338,6 +350,64 @@ def test_sse_stops_on_a_gap_unless_accepted(caplog: pytest.LogCaptureFixture) ->
     assert next(iter(near.events(sse_id(T0))))[1]["meta"]["id"] == "event-0"
 
 
+TOPICS = ("eqiad.mediawiki.recentchange", "codfw.mediawiki.recentchange")
+
+
+def dc_id(eqiad: int, codfw: int) -> str:
+    return json.dumps(
+        [
+            {"topic": "eqiad.mediawiki.recentchange", "partition": 0, "timestamp": eqiad},
+            {"topic": "codfw.mediawiki.recentchange", "partition": 0, "timestamp": codfw},
+        ]
+    )
+
+
+def dc_frame(sse: str, n: int, ts: int) -> bytes:
+    return f"id: {sse}\ndata: {json.dumps(event(n, ts))}\n\n".encode()
+
+
+def test_a_quiet_dc_is_no_gap_while_the_other_streams() -> None:
+    head = T0 + HOUR + 60_000
+    opener = Opener(Stream(dc_frame(dc_id(T0, head - 4000), 0, head - 4000)))
+    source = SseSource(CONTACT, lookback_ms=5000, opener=opener, sleep=Sleeps())
+    assert next(iter(source.events(dc_id(T0, head))))[1]["meta"]["id"] == "event-0"
+    assert json.loads(opener.header(0, "Last-Event-ID") or "null") == json.loads(
+        dc_id(T0 - 5000, head - 5000)
+    )
+
+
+def test_advance_cursor_keeps_the_later_timestamp_per_partition() -> None:
+    eqiad_unseen = sse_id(T0)  # eqiad holds offset -1, codfw timestamp T0
+    assert advance_cursor(None, eqiad_unseen) == eqiad_unseen
+    assert advance_cursor(eqiad_unseen, eqiad_unseen) == eqiad_unseen
+    assert json.loads(advance_cursor(dc_id(T0, T0 + 5000), dc_id(T0, T0 + 3000))) == json.loads(
+        dc_id(T0, T0 + 5000)
+    )
+    assert json.loads(advance_cursor(dc_id(T0, T0 + 5000), dc_id(T0 + 100, T0 + 3000))) == json.loads(
+        dc_id(T0 + 100, T0 + 5000)
+    )
+    assert json.loads(advance_cursor(eqiad_unseen, dc_id(T0 - 9, T0 - 9))) == json.loads(dc_id(T0 - 9, T0))
+    assert json.loads(advance_cursor(dc_id(T0 - 9, T0 + 9), eqiad_unseen)) == json.loads(
+        dc_id(T0 - 9, T0 + 9)
+    )
+
+
+def test_sse_reconnects_never_walk_the_last_event_id_back() -> None:
+    opener = Opener(*(Stream(frame(n, T0 - 5000 * n)) for n in range(4)))
+    source = SseSource(CONTACT, lookback_ms=5000, opener=opener, sleep=Sleeps())
+    list(itertools.islice(source.events(None), 4))
+    sent = [json.loads(opener.header(i, "Last-Event-ID") or "null") for i in (1, 2, 3)]
+    assert sent == [json.loads(sse_id(T0 - 5000))] * 3
+
+
+def test_sse_checks_the_gap_on_the_first_event_with_a_dt() -> None:
+    late = T0 + 10 * HOUR
+    unparsable = f"id: {sse_id(late)}\ndata: not-json\n\n".encode()
+    source = SseSource(CONTACT, opener=Opener(Stream(unparsable + frame(1, late))), sleep=Sleeps())
+    with pytest.raises(SourceGap):
+        list(itertools.islice(source.events(sse_id(T0)), 2))
+
+
 def fixture_events(lines: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
     return [(line["_cursor"], line) for line in lines]
 
@@ -479,6 +549,34 @@ def test_a_crash_after_every_first_commit_never_moves_the_cursor_back() -> None:
     assert ids == sorted(set(ids))
 
 
+def dc_stamps(store: MemoryStore) -> dict[str, int]:
+    sse = json.loads(load_snapshot(store, "t").txns[APP].cursor or "")["id"]
+    return {e["topic"]: e["timestamp"] for e in json.loads(sse) if "timestamp" in e}
+
+
+def test_a_replayed_batch_never_moves_any_dc_cursor_back() -> None:
+    store = MemoryStore()
+    source = FixtureSource(FIXTURE_PATH, 100)
+    ingest(store, "t", source, app_id=APP, batch_events=50, clock=Ticker())
+    before = dc_stamps(store)
+    assert len(before) == 2
+    top = load_snapshot(store, "t").version
+    with pytest.raises(Killed):
+        ingest(KillAt(store, "t", "after_commit", top + 1), "t", source, app_id=APP, batch_events=50)
+    assert load_snapshot(store, "t").version == top + 1
+    after = dc_stamps(store)
+    assert all(after[t] >= before[t] for t in before)
+
+
+def test_the_committed_cursor_keeps_each_dcs_newest_timestamp() -> None:
+    store = MemoryStore()
+    a, b, c = LINES[:3]
+    ingest(store, "t", Listed([(dc_id(T0 + 10, T0), a), (dc_id(T0, T0 + 10), b)]), app_id=APP, clock=Ticker())
+    assert dc_stamps(store) == dict(zip(TOPICS, (T0 + 10, T0 + 10), strict=True))
+    ingest(store, "t", Listed([(dc_id(T0 + 5, T0 + 5), c)]), app_id=APP, clock=Ticker())
+    assert dc_stamps(store) == dict(zip(TOPICS, (T0 + 10, T0 + 10), strict=True))
+
+
 class RivalWinsEveryClaim(MemoryStore):
     busy = False
 
@@ -512,6 +610,22 @@ def test_redelivery_inside_and_across_batches_is_dropped() -> None:
         {"id": a["_cursor"], "n": 3, "dup": 1, "drop": 0},
         {"id": c["_cursor"], "n": 2, "dup": 1, "drop": 0},
     ]
+
+
+def test_an_unexpected_value_error_exits_one_for_a_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ValueError("a bug, not a stop")
+
+    monkeypatch.setattr("jobs.ingest_wikimedia.ingest", broken)
+    assert main(["--table", str(tmp_path / "t"), "--source", "fixture"]) == 1
+
+
+@pytest.mark.parametrize("spec", ["fixtur", "live:x", "live"])
+def test_a_bad_source_flag_exits_two(monkeypatch: pytest.MonkeyPatch, spec: str) -> None:
+    monkeypatch.delenv("LAKELOG_CONTACT", raising=False)
+    assert main(["--table", "t", "--source", spec]) == 2
 
 
 def write_lines(path: Path, lines: list[dict[str, Any]]) -> Path:

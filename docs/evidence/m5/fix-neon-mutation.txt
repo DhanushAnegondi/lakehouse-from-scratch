@@ -1,0 +1,36 @@
+# Mutation check: each guard removed, its test run (uv run python neon_mutants.py)
+CAUGHT  L1 identity check against commit 0 removed [src/lakelog/table.py]
+          FAILED tests/test_checkpoint_write.py::test_a_stale_get_never_publishes_the_old_tables_state_under_the_reset_path | 1 failed in 0.27s
+CAUGHT  L2 an HTTP 5xx is a refusal [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_sse_reconnects_on_a_server_error[500] - job... | 1 failed in 0.46s
+CAUGHT  L3 _fits surrogate check removed [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[title-with-a-lone-surrogate] | 1 failed, 6 passed in 0.49s
+CAUGHT  L4 compact size < small becomes <= [src/lakelog/table.py]
+          FAILED tests/test_compact.py::test_a_file_of_exactly_the_small_size_is_not_small | 1 failed in 0.28s
+CAUGHT  B1 cursor_ms back to min [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_a_quiet_dc_is_no_gap_while_the_other_streams | 1 failed in 0.44s
+CAUGHT  B1 batch cursor = the batch's last id [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_the_committed_cursor_keeps_each_dcs_newest_timestamp | 1 failed in 0.44s
+CAUGHT  B2 skip on pointer alone [src/lakelog/table.py]
+          FAILED tests/test_checkpoint_write.py::test_a_checkpoint_repairs_the_pointed_one_when_it_does_not_load[corrupt] | 1 failed in 0.30s
+CAUGHT  SF1 last = the raw id [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_sse_reconnects_never_walk_the_last_event_id_back | 1 failed in 0.33s
+CAUGHT  SF1 gap check on a frame without dt [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_sse_checks_the_gap_on_the_first_event_with_a_dt | 1 failed in 0.38s
+CAUGHT  SF2 any --source kind accepted [jobs/dq.py]
+          FAILED tests/test_dq.py::test_dq_exits_two_on_an_unknown_source[fixtur] - ass... | 1 failed in 0.54s
+CAUGHT  SF2 blank fixture lines parsed [jobs/dq.py]
+          FAILED tests/test_dq.py::test_dq_skips_blank_fixture_lines - json.decoder.JSO... | 1 failed in 0.48s
+CAUGHT  SF2 checks load eagerly (snapshot outside the checks) [jobs/dq.py]
+          FAILED tests/test_dq.py::test_dq_reports_a_commit_missing_below_a_checkpoint_as_failed_checks | 1 failed in 0.53s
+CAUGHT  SF2 C4 count validity dropped [jobs/dq.py]
+          FAILED tests/test_dq.py::test_dq_c4_fails_a_batch_without_valid_counts[n-false] | 1 failed, 3 passed in 0.45s
+CAUGHT  N1 no rstrip [jobs/common.py]
+          FAILED tests/test_common.py::test_store_at_splits_an_s3_uri_into_bucket_prefix_and_table[s3://b/p/t/] | 1 failed, 1 passed in 0.37s
+CAUGHT  N2 strftime year [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_clean_zero_pads_a_year_below_1000_so_dt_strings_stay_ordered | 1 failed in 0.34s
+CAUGHT  N3 falsy pair coerced [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[length-false] | 1 failed, 9 passed in 0.32s
+CAUGHT  L5 every ValueError exits 2 [jobs/ingest_wikimedia.py]
+          FAILED tests/test_ingest.py::test_an_unexpected_value_error_exits_one_for_a_restart | 1 failed in 0.32s
+17/17 caught
