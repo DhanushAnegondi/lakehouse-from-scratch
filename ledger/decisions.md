@@ -2,6 +2,50 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-029 (2026-12-10) Accept that a log restore that keeps commit 0 can slip past the checkpoint identity check
+- Context: The round-3 fix checks commit 0's `table_id` before a handle persists a checkpoint from its cache. That catches a table recreated
+  with `Table.create`. Fable (re-verify round 4) showed that a log restored to an earlier version and then diverging keeps the same
+  `table_id`, so a long-lived handle can still publish a mixed checkpoint.
+- Options: (a) document it as an accepted cost, with a runbook line; (b) re-check the cache tip on every append (+1 GET per append);
+  (c) build every checkpoint from a pinned store replay instead of the cache (~12 GETs plus a checkpoint decode every K commits).
+- Pick: (a). Both (b) and (c) cost a GET per append or about double the hook, and the hook is already at the 25% trigger (D-028). The case
+  needs out-of-band operator damage (a log restore while writers are alive). It sits beside the existing accepted row for commits deleted
+  outside lakelog. Delta also builds its checkpoints from the committer's in-memory snapshot. Runbook: stop every writer before a restore
+  and open fresh handles after it.
+- Revisit: if M5 moves checkpoints to the maintenance job (ADR-003 option B), that job builds from a cold pinned load, which closes this
+  case at no extra commit-path cost.
+- Reversible: yes. Decided by: orchestrator, from re-verify round 4.
+
+## D-028 (2026-12-10) Checkpoint hook cost: keep committer checkpoints (ADR-003) on measured numbers
+- Context: The M3 perf lens measured the K=10 committer checkpoint. On MinIO the mean append went from 44.6 to 52.4 ms (+17.7%); each
+  checkpoint costs 72.6 ms at 9,999 live files, about 23% amortized. On LocalStore the mean went from 10.98 to 14.77 ms (+34.5%), about 45%
+  near 10k files. ADR-001's reverse trigger is 25%.
+- Options: (a) keep committer checkpoints; (b) move checkpoints to the M5 maintenance job now; (c) raise K.
+- Update (re-verify round 4): with the identity GET added in round 3 the MinIO cost is ~19-25%, at the edge of the trigger, not under it.
+- Pick: (a). MinIO is the production-shaped store and sits at the trigger's edge, not over it. LocalStore is the dev store and its cost is fsync. T62
+  re-measures on a quiet machine (the numbers came from a load average of 8 to 24); M5 compaction cuts live files, which is the cost driver.
+- Reversible: yes (ADR-003 option B). Decided by: orchestrator, from the round-3 perf lens.
+
+## D-027 (2026-12-10) M3 design: time travel by timestamp and Parquet checkpoints (ADR-003)
+Source: docs/design/03-checkpoints.md (approved after Fable and Opus reviews), workflow wf_71808695-f54.
+- **D-009 amended:** an `as_of` after the latest commit raises `NotFound` and no longer returns the latest. A later commit can still be
+  stamped <= that time, so the answer would not be repeatable. Every answer that is returned is final.
+- `as_of` is a binary search over `commit_info` read with GETs (1 + ceil(log2 n), 15 GETs at 10k). Rejected: a timestamp index in the
+  checkpoint (a second copy of the stamps) and LIST plus mtimes (copying a table changes mtimes).
+- Checkpoint: one Parquet file per version N with an explicit schema. Adds, tombstones and txns are typed columns; metadata is stored as the
+  wire JSON, so nested field ids round-trip exactly. The rows are sorted (logically deterministic) and written with zstd and page CRCs.
+- Write: the committer of v with v % 10 == 0 writes it best effort after its commit lands (a failure is logged, never raised, so an append is
+  never retried and committed twice). The parquet goes first with a plain put (overwrite repairs a corrupt file), then the
+  `_last_checkpoint` pointer `{"version": N}`. `Table.checkpoint()` does the same on demand.
+- Read: GET the pointer; validate the checkpoint (footer, schema, header version, cross-check against commit N's timestamp and commit_id);
+  catch up the tail by GET probing (no LIST, L-006). Every invalid case falls back to an older listed checkpoint or to a replay, logs a
+  WARNING, and never returns a wrong snapshot.
+- The premise was attacked first. A full replay of 10k commits on LocalStore already takes 825 ms, so the 2 s target is met without
+  checkpoints. The real guard is the request count (0 LIST, at most 14 GETs per cold load). MinIO is where checkpoints pay: about 65 s
+  without them, about 0.12 s with them.
+- `checkpoint.py` is a pure codec and the I/O lives in `log.py`. This deviates from the PLAN module row and avoids an import cycle.
+- Reversible: yes. Decided by: data-architect plus the design reviews.
+
 ## D-026 (2026-12-10) M2 fixes from the Neon code review
 Source: docs/evidence/m2/review-code-neon.md, verified by the fix panel.
 - A commit with several `Txn`s skips only when every one is already committed; a partial overlap raises

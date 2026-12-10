@@ -200,6 +200,19 @@ def test_an_explicit_checkpoint_from_a_handle_that_outlived_a_table_reset_raises
     assert load_snapshot(store, "t") == replayed(store, "t", 7)
 
 
+def test_an_explicit_checkpoint_from_a_handle_ahead_of_a_reset_table_raises_and_drops_its_cache() -> None:
+    store = MemoryStore()
+    stale = grown(store, 12)
+    for o in store.list("t/_log/"):
+        store.delete(o.key)
+    fresh = Table.create(store, "t", SCHEMA, clock=Clock(2000))
+    fresh.append(batch(100))
+    with pytest.raises(CorruptTable):
+        stale.checkpoint()
+    assert stale.checkpoint() == 1
+    assert load_snapshot(store, "t") == replayed(store, "t", 1)
+
+
 def test_rewriting_a_corrupt_checkpoint_repairs_it(caplog: pytest.LogCaptureFixture) -> None:
     store = MemoryStore()
     grown(store, 20)

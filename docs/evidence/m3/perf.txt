@@ -55,5 +55,5 @@ MinIO, per checkpoint at 9,999 live files: +72.6 ms p50 (encode 29.7, checkpoint
 p99 append latency: ~2x
 Requests: +1 GET +2 PUT per checkpointing append, as designed. After this round's S1 fix the hook also GETs commit 0
 (table identity), so it is +2 GET +2 PUT; one small JSON GET, ~6.5 ms on MinIO per K commits.
-Reading: MinIO (the production-shaped store) is ~18-23%, under ADR-003's 25% reverse trigger. LocalStore is over it
+Reading: MinIO (the production-shaped store) is ~19-25% once the identity GET is counted, at the edge of ADR-003's 25% reverse trigger. LocalStore is over it
 because fsync dominates there, and LocalStore is the dev store. T62 re-measures on a quiet machine.

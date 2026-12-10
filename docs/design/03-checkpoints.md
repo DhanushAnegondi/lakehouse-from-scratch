@@ -278,8 +278,8 @@ readers validate them and fall back to the log, so who writes them, K, and even 
 (an old reader treats a new schema as invalid and replays). **Status:** accepted with this design.
 
 **Measured (M3, verify round 3, [perf.txt](../evidence/m3/perf.txt)).** On MinIO, the production-shaped store, the hook costs
-~18-23% (mean append +17.7%, per checkpoint +72.6 ms p50 at 9,999 live files = ~23% amortized): under the 25% reverse
-trigger. LocalStore is over it (+34.5% mean) because fsync dominates there, and it is the dev store. T62 re-measures on a
+~19-25% once the round-3 identity GET (~6.5 ms per checkpoint) is counted (mean append +17.7% -> ~+18.9%; per checkpoint
++72.6 ms -> ~79 ms p50 at 9,999 live files = ~25% amortized): **at the edge** of the 25% reverse trigger, not under it. LocalStore is over it (+34.5% mean) because fsync dominates there, and it is the dev store. T62 re-measures on a
 quiet machine (load average was 8-24).
 
 ## 11. Review log

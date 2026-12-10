@@ -141,7 +141,12 @@ class Table:
     def checkpoint(self) -> Version:
         snap = self.snapshot()
         check_writable(snap)
-        self._persist(snap, read_commit(self.store, self.path, snap.version).info.commit_id)
+        try:
+            commit_id = read_commit(self.store, self.path, snap.version).info.commit_id
+        except NotFound:  # this handle cached a longer history than the table now holds
+            self._latest = None
+            raise CorruptTable(f"{self.path} has no commit {snap.version}; this handle is stale") from None
+        self._persist(snap, commit_id)
         return snap.version
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
