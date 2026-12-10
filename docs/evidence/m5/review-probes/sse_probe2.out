@@ -1,0 +1,11 @@
+run 1: 900 events; adjacent pairs sharing one SSE id: 18
+cut after index 9, cursor rewound 0 ms: missing 2 of next 150; redelivered from before the cut: 0
+cut after index 9, cursor rewound 1 ms: missing 1 of next 150; redelivered from before the cut: 1
+cut after index 11, cursor rewound 0 ms: missing 2 of next 150; redelivered from before the cut: 0
+cut after index 11, cursor rewound 1 ms: missing 1 of next 150; redelivered from before the cut: 1
+cut after index 108, cursor rewound 0 ms: missing 1 of next 150; redelivered from before the cut: 0
+cut after index 108, cursor rewound 1 ms: missing 0 of next 150; redelivered from before the cut: 2
+Last-Event-ID 5 d old -> first event dt 2026-12-05T11:48:39.841Z (now 2026-12-10T11:44:14Z)
+Last-Event-ID 20 d old -> first event dt 2026-12-01T12:34:49.100Z (now 2026-12-10T11:44:17Z)
+Last-Event-ID 45 d old -> first event dt 2026-12-01T12:34:49.100Z (now 2026-12-10T11:44:20Z)
+Last-Event-ID 400 d old -> first event dt 2026-12-01T12:34:49.100Z (now 2026-12-10T11:44:22Z)

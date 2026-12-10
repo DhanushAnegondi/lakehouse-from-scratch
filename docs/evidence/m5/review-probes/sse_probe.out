@@ -1,0 +1,7 @@
+first run 600 2026-12-10T11:41:36.731Z 2026-12-10T11:41:59.371Z
+adjacent pairs sharing one SSE id: 6 of 599
+cut after index 50 (dt 2026-12-10T11:41:38.556Z, topic codfw.mediawiki.recentchange): resumed first dt 2026-12-10T11:41:38.563Z; of the next 150 events of run 1, missing on resume: 1 at positions [0]; sibling (same SSE id, position 0) delivered: False; redelivered from before the cut: 0
+cut after index 227 (dt 2026-12-10T11:41:45.341Z, topic codfw.mediawiki.recentchange): resumed first dt 2026-12-10T11:41:45.343Z; of the next 150 events of run 1, missing on resume: 1 at positions [0]; sibling (same SSE id, position 0) delivered: False; redelivered from before the cut: 0
+cut after index 251 (dt 2026-12-10T11:41:46.333Z, topic codfw.mediawiki.recentchange): resumed first dt 2026-12-10T11:41:46.356Z; of the next 150 events of run 1, missing on resume: 1 at positions [0]; sibling (same SSE id, position 0) delivered: False; redelivered from before the cut: 0
+cut after index 370 (dt 2026-12-10T11:41:49.798Z, topic codfw.mediawiki.recentchange): resumed first dt 2026-12-10T11:41:49.818Z; of the next 150 events of run 1, missing on resume: 1 at positions [0]; sibling (same SSE id, position 0) delivered: False; redelivered from before the cut: 0
+TOTAL events lost across cuts: 4

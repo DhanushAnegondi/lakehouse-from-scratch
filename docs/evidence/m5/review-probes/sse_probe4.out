@@ -1,0 +1,15 @@
+run 1: 2500 events; events with dt behind an earlier event: 72 max lateness ms: 686 [334, 358, 400, 426, 602, 617, 670, 686]
+cut idx 43 dt 2026-12-10T11:46:50.373Z off 2232122081 prev dt 2026-12-10T11:46:50.337Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:50.373Z off 2232122081; read 4000
+cut idx 43 dt 2026-12-10T11:46:50.373Z off 2232122081 prev dt 2026-12-10T11:46:50.337Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:50.317Z off 2232122078; read 4000
+cut idx 77 dt 2026-12-10T11:46:51.457Z off 2232122115 prev dt 2026-12-10T11:46:51.456Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:51.457Z off 2232122115; read 4000
+cut idx 77 dt 2026-12-10T11:46:51.457Z off 2232122115 prev dt 2026-12-10T11:46:51.456Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:51.372Z off 2232122107; read 4000
+cut idx 141 dt 2026-12-10T11:46:53.819Z off 2232122179 prev dt 2026-12-10T11:46:53.801Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:53.819Z off 2232122179; read 4000
+cut idx 141 dt 2026-12-10T11:46:53.819Z off 2232122179 prev dt 2026-12-10T11:46:53.801Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:53.731Z off 2232122176; read 4000
+cut idx 204 dt 2026-12-10T11:46:55.741Z off 2232122242 prev dt 2026-12-10T11:46:55.711Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.741Z off 2232122242; read 4000
+cut idx 204 dt 2026-12-10T11:46:55.741Z off 2232122242 prev dt 2026-12-10T11:46:55.711Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.643Z off 2232122239; read 4000
+cut idx 207 dt 2026-12-10T11:46:55.789Z off 2232122245 prev dt 2026-12-10T11:46:55.755Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.789Z off 2232122245; read 4000
+cut idx 207 dt 2026-12-10T11:46:55.789Z off 2232122245 prev dt 2026-12-10T11:46:55.755Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.695Z off 2232122240; read 4000
+cut idx 222 dt 2026-12-10T11:46:56.035Z off 2232122260 prev dt 2026-12-10T11:46:56.026Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:56.035Z off 2232122260; read 4000
+cut idx 222 dt 2026-12-10T11:46:56.035Z off 2232122260 prev dt 2026-12-10T11:46:56.026Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.945Z off 2232122250; read 4000
+cut idx 225 dt 2026-12-10T11:46:56.056Z off 2232122263 prev dt 2026-12-10T11:46:56.036Z; rewind 1 ms: missing 0/200 []; resumed first 2026-12-10T11:46:56.056Z off 2232122263; read 4000
+cut idx 225 dt 2026-12-10T11:46:56.056Z off 2232122263 prev dt 2026-12-10T11:46:56.036Z; rewind 100 ms: missing 0/200 []; resumed first 2026-12-10T11:46:55.966Z off 2232122252; read 4000
