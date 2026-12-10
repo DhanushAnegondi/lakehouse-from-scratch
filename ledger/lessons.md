@@ -60,3 +60,8 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
   guard against the design or against fault injection.
 - Check now: A defensive guard that the design asks for stays in. If no test can reach it, write a fault-injecting store to reach it.
   Do not delete it.
+
+## L-012 (2026-12-10) Evidence files are piped from the command, never typed
+- Pattern: A fix agent wrote fix-neon-green.txt by hand from what it saw on screen, because the full run had not been saved.
+- Why: Evidence that a person or agent types can drift from what actually ran, and the README cites these files as proof.
+- Check now: Every brief says "pipe with `| tee` or `> file`". The orchestrator regenerates any typed evidence before a merge.

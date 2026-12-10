@@ -3,14 +3,15 @@
 Rewrite in place at every stage end. 8 KB max. History goes in `ledger/<date>/logs.md`.
 
 ## Status
-- M0-M3 done and merged to local main. M3: `snapshot(as_of=)` (binary search, D-009 amended), Parquet checkpoints every K=10 by the
-  committer (best effort, parts then pointer), validated reads with fallback, the `make equivalence` CI job, chaos oracle O8.
-- M3 reviews: 3 rounds of a 5-lens panel, a round-3 repair with re-verify, then Neon APPROVE WITH CHANGES (4 should-fix, 3 nits). All fixed
-  except nit 7 (dead code); D-029 accepts a log restore that keeps commit 0 (runbook).
-- Gates at the M3 merge: `make check` 692; `make it` 33; `make chaos` 6 passed in 29 min (with O8). 10k-commit cold load 61 ms on
-  LocalStore and 114 ms on MinIO, 14 GETs and 0 LIST. Hook cost ~19-25% on MinIO (D-028, at the trigger's edge).
-- Process from M4 on: PLAN section 10 (trimmed loop, D-030). results/evidence-pack belongs to another session; ruff skips it.
-- next: M4 (T40 schema evolution by field id, T41 per-file stats plus `scan(filter=)` pruning, >= 90% skip, DuckDB oracle).
+- M0-M4 done and merged to local main. M4: `add_column` and `rename_column` by field id (the first rename bumps the writer protocol to 2);
+  old files projected by `PARQUET:field_id`; per-leaf stats in `Add.stats`; `scan(filter=)` and `delete_where(filter)` with
+  conservative pruning (97% skipped on the clustered fixture, equal to DuckDB).
+- M4 reviews (trimmed loop, PLAN section 10): one Fable design review; one Fable verify lens (80-seed fuzz with 0 mismatches, 10/10 mutants
+  caught); Neon APPROVE WITH CHANGES (1 should-fix, 2 nits), all fixed.
+- Gates at the M4 merge: `make check` 948; `make it` 34; `make chaos` 6 passed in 35 min (on ed4625f; the fixes since then do not touch
+  commit, conflict or store code).
+- D-032: stats push the committer checkpoint to ~31% on MinIO, so M5's `maintain` unit takes over checkpoints (ADR-003 option B).
+- next: M5 (Wikimedia ingest job with txn and cursor; the `maintain` unit: compact, checkpoint, vacuum; data-quality reconciliation).
 
 ## Waiting on the user
 - GitHub push returns 403: add `lakehouse-from-scratch` to the GitHub App installation's repository access (E-005).

@@ -9,6 +9,13 @@ Every error hit while building. Newest on top. Format: symptom, root cause, fix,
 - Fix: Round-1 fix agent committed the verified tree as 38395b2, then the CI change on top.
 - Check: Briefs now commit the library before any dependent agent starts; the orchestrator checks `git status` between stages.
 
+## E-017 (2026-12-10) Neon M4 review failed: Antigravity quota reached
+- Symptom: `delegate_task` to gemini-4-neon ended at once with "Individual quota reached ... Resets in 41m31s".
+- Root cause: The period's Antigravity quota was used up by the earlier Neon reviews (M2, M3) and the other session's Neon fact-checks.
+- Fix: Retry after the reset. Meanwhile chaos runs and the small Fable nits are batched.
+- Check: Neon is the one cross-vendor reviewer. If the quota blocks it again, the milestone waits for it rather than swapping in a Claude
+  model, because the point is a reviewer from a different vendor.
+
 ## E-016 (2026-12-10) The M3 build agent ran out of turn time inside `make chaos` (repeat of E-013)
 - Symptom: The build returned with no commit and no chaos result; chaos was still running in the background when it returned.
 - Root cause: The brief asked a single agent to build, run a 17-minute chaos suite and then commit. L-007 said the orchestrator runs chaos.

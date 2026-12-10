@@ -1,0 +1,30 @@
+___ test_resolve_rejects_a_malformed_filter_with_value_error[lone-surrogate] ___
+
+filter = [('long', '==', '\ud800')]
+
+    @pytest.mark.parametrize("filter", BAD_FILTERS.values(), ids=BAD_FILTERS.keys())
+    def test_resolve_rejects_a_malformed_filter_with_value_error(filter: Any) -> None:
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE ValueError
+
+tests/unit/test_stats.py:184: Failed
+_ test_resolve_rejects_a_malformed_filter_with_value_error[lone-surrogate-in] __
+
+filter = [('long', 'in', ['a', '\udfff'])]
+
+    @pytest.mark.parametrize("filter", BAD_FILTERS.values(), ids=BAD_FILTERS.keys())
+    def test_resolve_rejects_a_malformed_filter_with_value_error(filter: Any) -> None:
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE ValueError
+
+tests/unit/test_stats.py:184: Failed
+=========================== short test summary info ============================
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[non-integer-field-id]
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[duplicate-field-id]
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[missing-non-nullable-column]
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[missing-child-of-a-struct]
+FAILED tests/unit/test_stats.py::test_resolve_rejects_a_malformed_filter_with_value_error[bytes-for-in]
+FAILED tests/unit/test_stats.py::test_resolve_rejects_a_malformed_filter_with_value_error[bytearray-for-in]
+FAILED tests/unit/test_stats.py::test_resolve_rejects_a_malformed_filter_with_value_error[lone-surrogate]
+FAILED tests/unit/test_stats.py::test_resolve_rejects_a_malformed_filter_with_value_error[lone-surrogate-in]
+8 failed, 240 passed in 20.29s

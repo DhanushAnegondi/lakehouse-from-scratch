@@ -238,8 +238,8 @@ def test_append_that_loses_the_version_to_a_rival_rebases_and_commits_at_v2(rows
 def test_append_refuses_a_table_with_a_newer_writer_version(rows: pa.Table) -> None:
     store = MemoryStore()
     table = Table.create(store, "wiki", rows.schema, clock=Clock(1000))
-    put_commit(store, "wiki", 1, build_commit(2000, Protocol(1, 2)))
-    assert table.snapshot().protocol == Protocol(1, 2)
+    put_commit(store, "wiki", 1, build_commit(2000, Protocol(1, 3)))
+    assert table.snapshot().protocol == Protocol(1, 3)
     before = log_keys(store, "wiki")
     with pytest.raises(UnsupportedProtocol):
         table.append(rows.slice(0, 4))

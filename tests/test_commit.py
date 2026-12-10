@@ -58,7 +58,7 @@ def test_commit_records_the_operation_and_a_fresh_commit_id_per_call() -> None:
 
 def test_commit_refuses_a_newer_writer_version_and_leaves_the_log_unchanged() -> None:
     store = created()
-    put_commit(store, "t", 1, build_commit(1001, Protocol(1, 2)))
+    put_commit(store, "t", 1, build_commit(1001, Protocol(1, 3)))
     before = log_keys(store, "t")
     with pytest.raises(UnsupportedProtocol):
         commit(store, "t", stage(store, Add("data/a", 1)), Clock(5000))

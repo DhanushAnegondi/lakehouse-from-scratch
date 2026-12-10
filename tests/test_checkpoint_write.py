@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
@@ -66,7 +65,7 @@ def test_a_delete_or_a_txn_append_landing_on_a_multiple_also_checkpoints() -> No
     store = MemoryStore()
     table = grown(store, 8)
     assert table.append(batch(100), Txn("ingest", 7, "cursor-7")) == 9
-    assert table.delete_where(pc.field("id") == 3) == 10
+    assert table.delete_where([("id", "==", 3)]) == 10
     assert checkpointed(store) == [10]
     found = rows(store.get(ckpt_key("t", 10)))
     assert [r["txn"] for r in rows_of(found, "txn")] == [
@@ -152,7 +151,7 @@ def test_an_uncontended_checkpointing_append_reads_only_its_own_commit_and_commi
 def test_an_explicit_checkpoint_refuses_a_table_with_a_newer_writer_version() -> None:
     store = MemoryStore()
     grown(store, 12)
-    put_commit(store, "t", 13, build_commit(2000, Protocol(1, 2)))
+    put_commit(store, "t", 13, build_commit(2000, Protocol(1, 3)))
     with pytest.raises(UnsupportedProtocol):
         Table.open(store, "t").checkpoint()
     assert checkpointed(store) == [10]

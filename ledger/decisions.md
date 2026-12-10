@@ -2,6 +2,30 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-032 (2026-12-10) M4 stats trip ADR-003's reverse trigger: checkpoints move to the maintain job in M5 (option B)
+- Context: With stats on every Add (~892 B), the checkpoint at 10k files grows from 198 KB to 1.72 MB and takes 77.6 ms to build instead
+  of 22.5 ms. The committer hook then costs about 31% of commit latency on MinIO (T41 build, docs/evidence/m4/perf.txt), over the 25% trigger.
+- Options: (a) keep the hook and cut stats (lower the leaf cap or the string prefix); (b) ADR-003 option B: the M5 `maintain` unit (PLAN
+  section 10 merges T51 and T60) writes checkpoints from a cold pinned load, and the commit path stops checkpointing; (c) typed stats
+  columns in the checkpoint.
+- Pick: (b), the option agreed in advance. Pruning needs full stats. Option B also closes D-029, because a cold pinned load has no stale
+  cache. T62 re-measures on a quiet machine; until M5 lands the hook stays.
+- Reversible: yes. Decided by: orchestrator, from the M4 perf numbers and ADR-003's pre-agreed reverse trigger.
+
+## D-031 (2026-12-10) M4 design: schema evolution by field id, stats keyed by field id, conjunctive filters
+Source: docs/design/04-schema-stats.md (approved after one Fable review, PLAN section 10).
+- `add_column(name, type)`: nullable only, with ids from next_field_id. `rename_column(path, new)` keeps the id, and the first rename also
+  commits `Protocol(1, 2)`, so pre-M4 writers that would write by name stop. `check_evolution` refuses unsafe changes before the claim
+  (L-008). Old files are projected by `PARQUET:field_id`.
+- Stats: JSON keyed by leaf field id (num_records, min, max, null_count) for every leaf (the design review cut the 32-leaf cap). A string keeps the first 32 code points;
+  its max is incremented, or omitted when it cannot be. Stats that are absent, unparsable or hostile count as "may match".
+- Filter: a list of (column, op, value) terms joined by AND. Pruning is conservative and rows are filtered exactly afterwards.
+  `delete_where` takes the same filter, so its read_files and read_predicate shrink to the surviving files. This changes the
+  delete_where parameter type, and the M1 "defaulted parameters only" rule is waived once. Chaos oracle O6 was relaxed to match: a
+  serializable delete may rebase over an append whose stats rule out its filter.
+- Rejected: pyarrow Expressions as input (not inspectable); letting appends rebase over a schema change (Delta does not either).
+- Reversible: yes. Decided by: data-architect plus the Fable review.
+
 ## D-030 (2026-12-10) Follow PLAN section 10 (trimmed process) from M4 on
 - Context: PLAN.md section 10 was added in another session at the user's request. It caps each milestone at a one-page design with
   one reviewer, one builder per unit, and one verify round (Neon plus one Claude lens). It runs chaos only when commit, conflict or

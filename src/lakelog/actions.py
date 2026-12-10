@@ -159,8 +159,8 @@ def walk(schema: Iterable[Field]) -> Iterator[Field]:
             yield from walk(f.type)
 
 
-def schema_from_arrow(schema: pa.Schema) -> tuple[Field, ...]:
-    ids = itertools.count(1)
+def schema_from_arrow(schema: pa.Schema, first: int = 1) -> tuple[Field, ...]:
+    ids = itertools.count(first)
 
     def convert(fields: Iterable[pa.Field]) -> tuple[Field, ...]:
         return tuple(
@@ -174,6 +174,33 @@ def schema_from_arrow(schema: pa.Schema) -> tuple[Field, ...]:
         )
 
     return convert(schema)
+
+
+def _parents(schema: tuple[Field, ...], parent: int | None = None) -> dict[int, tuple[int | None, Field]]:
+    found: dict[int, tuple[int | None, Field]] = {}
+    for f in schema:
+        found[f.id] = (parent, f)
+        if isinstance(f.type, tuple):
+            found |= _parents(f.type, f.id)
+    return found
+
+
+def check_evolution(old: Metadata, new: Metadata) -> None:
+    if new.table_id != old.table_id or new.next_field_id < old.next_field_id:
+        raise ValueError(f"schema change keeps table_id and never lowers next_field_id: {old} -> {new}")
+    before, after = _parents(old.schema), _parents(new.schema)
+    for id, (parent, f) in before.items():
+        if id not in after:
+            raise ValueError(f"field {f.name!r} (id {id}) cannot be dropped")
+        new_parent, g = after[id]
+        # A struct compares by kind only: its type tuple holds child names, which a rename changes.
+        kind = isinstance(f.type, tuple) or f.type
+        if (new_parent, g.nullable, isinstance(g.type, tuple) or g.type) != (parent, f.nullable, kind):
+            raise ValueError(f"field id {id} changed parent, nullability or type: {f} -> {g}")
+    for id in after.keys() - before.keys():
+        parent, g = after[id]
+        if id < old.next_field_id or parent in before or not g.nullable:
+            raise ValueError(f"new field {g}: nullable, not inside an old struct, id >= {old.next_field_id}")
 
 
 def schema_to_arrow(schema: tuple[Field, ...]) -> pa.Schema:

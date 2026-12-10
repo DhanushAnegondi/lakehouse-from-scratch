@@ -1,0 +1,43 @@
+# M4 perf: checkpoint size and hook cost at 10k live files, stats on every leaf vs M3 (no stats)
+# 2026-12-10T09:43:21Z, branch m4-schema-stats; this laptop, load average 5.6-6.6 (noisy; request counts and bytes are exact).
+# Script: docs/evidence/m4/spikes/m4_perf.py. 10,000 distinct 30-row files from the fixture (seed 7, the design
+# spike's generator), stats from lakelog.stats.file_stats; the Adds go into one Snapshot at v9999, as the hook sees it.
+# 'hook write_checkpoint' = encode + checkpoint PUT + pointer PUT: the part of the hook that stats change. The hook's
+# other requests (catch-up GET, commit-0 GET; ~13 ms on MinIO in M3's D-028 measure) do not depend on stats.
+$ PYTHONPATH=. uv run python docs/evidence/m4/spikes/m4_perf.py minio   # MinIO via make up
+pyarrow 26.0.1 python 3.12.3
+generated 10,000 files x 30 rows in 14.2 s; file_stats p50 0.40 ms, max 4.87 ms per file
+stats per Add: p50 892 B, max 1047 B; JSON-escaped in a commit line p50 1059 B
+
+## M3, no stats
+checkpoint 197,704 B
+encode_checkpoint p50 25.2 ms, max 54.6 ms over 7 runs
+decode_checkpoint p50 107.7 ms, max 132.9 ms over 7 runs
+LocalStore write_checkpoint (encode + checkpoint PUT + pointer PUT): p50 52.3 ms, max 83.5 ms over 7 runs
+MinIO write_checkpoint (encode + checkpoint PUT + pointer PUT): p50 64.0 ms, max 139.2 ms over 7 runs
+
+## M4, stats on all 19 leaves
+checkpoint 1,720,694 B
+encode_checkpoint p50 60.2 ms, max 121.3 ms over 7 runs
+decode_checkpoint p50 95.6 ms, max 131.4 ms over 7 runs
+may_match meta.dt >= p97 over 10,000 Adds: kept 300, p50 168.9 ms, max 224.4 ms over 7 runs
+LocalStore write_checkpoint (encode + checkpoint PUT + pointer PUT): p50 104.5 ms, max 195.4 ms over 7 runs
+MinIO write_checkpoint (encode + checkpoint PUT + pointer PUT): p50 116.6 ms, max 211.5 ms over 7 runs
+
+## A plain 30-row append (the commit the hook rides on, K = 10)
+LocalStore append p50 23.8 ms, max 32.2 ms over 9 runs; hook write_checkpoint M3 52.3 -> M4 104.5 ms (+52.1); amortized over K=10 appends: M3 22%, M4 44%
+MinIO append p50 42.2 ms, max 67.6 ms over 9 runs; hook write_checkpoint M3 64.0 -> M4 116.6 ms (+52.6); amortized over K=10 appends: M3 15%, M4 28%
+
+## Reading
+- Stats per Add: 892 B p50 (1,047 max), the design's measure to the byte; the checkpoint grows 198 KB -> 1.72 MB (8.7x).
+  Compressed, that is 172 B per Add vs 20 B without stats (1.72 MB and 198 KB over 10k Adds); zstd (kept) vs no codec: 1.6 vs 9.7 MB
+  (design spike, spikes/design/codec.txt).
+- encode grows 25 -> 60 ms p50; decode is flat (108 -> 96 ms: noise at this load), so a cold reader pays little.
+- Hook on MinIO: +52.6 ms per checkpoint (64 -> 117 ms). Over K = 10 appends of 42 ms p50 that is 15% -> 28% of
+  commit latency before the two hook GETs; with ~13 ms for them, M3 18% -> M4 31%: over ADR-003's 25% reverse trigger, as the design
+  predicted (~45% estimate, 03 section 7: 32-45%). LocalStore (fsync-bound dev store): 22% -> 44%.
+- Scan side: may_match over 10k Adds (one JSON parse each) 169 ms p50 here vs the spike's 115 ms at a lower load;
+  it keeps 300 of 10,000 files (97% skipped) and replaces ~9,700 data GETs.
+- Append side: file_stats 0.40 ms p50 per 30-row file (design: 0.65 ms).
+- Next step is the design's, unchanged: T62 re-measures on a quiet machine; if the trip holds, ADR-003 option B
+  (checkpoint in the M5 maintain unit) takes the cost off the commit path with no format change.

@@ -1,0 +1,56 @@
+# M4 mutation checks: one per new suite (L-004, PLAN 10), 2026-12-10T09:43:21Z, branch m4-schema-stats
+# Runner: docs/evidence/m4/spikes/m4_mutate.py (applies the edit, runs only that suite with -m "", restores the file).
+# Design section 4 rows used: (1) _upper without increment -> property; (2) _read by name -> rename tests. Plus one each
+# for the unit, pruning and MinIO suites. MinIO was up (make up) for the last one.
+# 5 of 5 KILLED (plus the O6 oracle check in green.txt section 4); md5sum of src/lakelog/*.py after the run equals the one before it.
+
+$ uv run python docs/evidence/m4/spikes/m4_mutate.py
+## may_match ignores nulls (no all-null skip)
+$ src/lakelog/stats.py: 'if type(n) is int and nulls == n:' -> 'if False:'
+$ uv run pytest -q tests/unit/test_stats.py
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-eq]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-ne]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-lt]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-ge]
+FAILED tests/unit/test_stats.py::test_may_match_skips_only_when_one_term_proves_no_row_matches[all-null-in]
+5 failed, 119 passed in 0.46s
+5 failed, 119 passed in 0.46s
+RESULT: KILLED (exit 1); restored
+
+## _upper truncates the string max without incrementing it
+$ src/lakelog/stats.py: 'return head[:-1] + chr(0xE000 if last == 0xD7FF else last + 1)' -> 'return s[:PREFIX]'
+$ uv run pytest -q tests/property/test_stats_property.py
+FAILED tests/property/test_stats_property.py::test_stats_describe_the_written_bytes_and_never_rule_out_a_file_holding_a_match
+1 failed, 1 passed in 3.88s
+1 failed, 1 passed in 3.88s
+RESULT: KILLED (exit 1); restored
+
+## _read maps an old file's columns by name, not by field id
+$ src/lakelog/table.py: 'found = {_field_id(f): (f, a) for f, a in zip(fields, arrays, strict=True)}\n    by_id = {_field_id(t): t for t in targets}' -> 'found = {f.name: (f, a) for f, a in zip(fields, arrays, strict=True)}\n    by_id = {t.name: t for t in targets}'
+$ uv run pytest -q tests/test_schema_evolution.py
+FAILED tests/test_schema_evolution.py::test_rename_by_id_keeps_old_values_under_new_names_and_time_travel_keeps_old_names
+FAILED tests/test_schema_evolution.py::test_append_after_a_rename_takes_the_new_names_and_refuses_the_old_ones
+FAILED tests/test_schema_evolution.py::test_renaming_a_struct_keeps_its_children_and_values
+FAILED tests/test_schema_evolution.py::test_a_name_freed_by_a_rename_is_reused_by_add_column_under_a_new_id
+FAILED tests/test_schema_evolution.py::test_renaming_a_child_keeps_a_null_parent_null
+FAILED tests/test_schema_evolution.py::test_a_live_file_that_does_not_project_onto_the_schema_by_id_raises_corrupt_table[column-without-field-id]
+...
+7 failed, 78 passed in 0.79s
+RESULT: KILLED (exit 1); restored
+
+## delete_where keeps every live file in its read set, not only the survivors
+$ src/lakelog/table.py: 'frozenset(survivors),' -> 'frozenset(read.files),'
+$ uv run pytest -q tests/test_pruning.py
+FAILED tests/test_pruning.py::test_delete_where_rebases_when_a_rival_removes_a_file_it_pruned
+1 failed, 18 passed in 10.71s
+1 failed, 18 passed in 10.71s
+RESULT: KILLED (exit 1); restored
+
+## scan reads every live file (no pruning)
+$ src/lakelog/table.py: 'if terms is None or may_match(snap.files[p].stats, terms)]' -> 'if terms is None or True or may_match(snap.files[p].stats, terms)]'
+$ uv run pytest -q tests/integration/test_minio_pruning.py
+FAILED tests/integration/test_minio_pruning.py::test_a_clustered_predicate_on_minio_reads_one_of_ten_files_and_returns_the_matching_rows
+1 failed in 1.04s
+1 failed in 1.04s
+RESULT: KILLED (exit 1); restored
+

@@ -1,0 +1,38 @@
+# M4 verify fix GREEN: may_match catches RecursionError like decode_commit
+# branch m4-schema-stats, base 709eda0 + fix; 2026-12-10T10:07:14Z
+
+$ uv run pytest -q --tb=line -k deep tests/unit/test_stats.py
+......                                                                   [100%]
+6 passed, 124 deselected in 0.25s
+
+$ uv run python probe3.py  (verify probe: one Add with stats="["*200000)
+commit -> 1
+scan() rows 1
+scan(filter) -> pyarrow.Table
+a: int64
+----
+a: [[],[1]]
+delete_where -> 2
+may_match -> True
+
+$ make check
+tests/unit/test_replay.py .........................                      [ 84%]
+tests/unit/test_s3_store.py ............                                 [ 85%]
+tests/unit/test_schema.py ......                                         [ 86%]
+tests/unit/test_stats.py ............................................... [ 91%]
+........................................................................ [ 98%]
+...........                                                              [100%]
+
+================ 937 passed, 40 deselected in 141.68s (0:02:21) ================
+exit 0
+
+$ make up && make it && make down
+================ 34 passed, 943 deselected in 113.40s (0:01:53) ================
+docker compose down -v
+ Container lakehouse-from-scratch-minio-1 Stopping 
+ Container lakehouse-from-scratch-minio-1 Stopped 
+ Container lakehouse-from-scratch-minio-1 Removing 
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 
+exit 0

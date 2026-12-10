@@ -7,7 +7,18 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from lakelog.actions import Action, Add, Clock, Commit, CommitInfo, Remove, Txn, Version
+from lakelog.actions import (
+    Action,
+    Add,
+    Clock,
+    Commit,
+    CommitInfo,
+    Metadata,
+    Remove,
+    Txn,
+    Version,
+    check_evolution,
+)
 from lakelog.conflict import Transaction as Transaction
 from lakelog.conflict import check
 from lakelog.errors import Conflict, CorruptTable, NotFound, UnsupportedProtocol, VersionExists
@@ -35,9 +46,9 @@ class RetryPolicy:
 
 
 def check_writable(read: Snapshot) -> None:
-    if read.protocol.min_writer_version > 1:
+    if read.protocol.min_writer_version > 2:
         raise UnsupportedProtocol(
-            f"table needs writer version {read.protocol.min_writer_version}; lakelog writes 1"
+            f"table needs writer version {read.protocol.min_writer_version}; lakelog writes 2"
         )
 
 
@@ -106,6 +117,9 @@ def _commit(
     read = txn.read
     if read is not None:
         check_writable(read)
+        for action in txn.actions:
+            if isinstance(action, Metadata):
+                check_evolution(read.metadata, action)
     check_live(
         {} if read is None else read.files,
         txn.actions,

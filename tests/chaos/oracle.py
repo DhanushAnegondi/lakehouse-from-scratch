@@ -111,9 +111,13 @@ def verify(seen: Observed, journal: Sequence[Op]) -> None:
             read_version = c.info.read_version
             assert read_version is not None and read_version < v, f"O6: v{v} has read_version {read_version}"
             exempt = {i for u in range(read_version + 1, v) for i in appended_at.get(u, [])}
-            if deleter.isolation == "serializable":
-                assert not exempt, (
-                    f"O6: serializable delete v{v} committed over blind appends after v{read_version}"
+            if (
+                deleter.isolation == "serializable"
+            ):  # M4: it may rebase over appends whose stats rule out a match
+                slipped = sorted(i for i in exempt if i in model and matches(deleter, model[i]))
+                assert not slipped, (
+                    f"O6: serializable delete v{v} committed over rows appended after v{read_version} "
+                    f"that its filter matches: {slipped[:5]}"
                 )
             for i in [i for i, row in model.items() if matches(deleter, row) and i not in exempt]:
                 del model[i]
