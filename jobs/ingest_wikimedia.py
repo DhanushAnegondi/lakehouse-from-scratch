@@ -18,7 +18,7 @@ import pyarrow as pa
 
 from jobs.common import setup_logging, store_at
 from lakelog.actions import Txn, Version, wall_ms
-from lakelog.errors import NotFound, SchemaMismatch
+from lakelog.errors import Conflict, NotFound, SchemaMismatch
 from lakelog.stats import Filter, may_match, resolve
 from lakelog.store import ObjectStore
 from lakelog.table import Table
@@ -78,11 +78,11 @@ class Source(Protocol):
 def normal_dt(dt: Any) -> str | None:
     try:
         parsed = datetime.fromisoformat(dt) if isinstance(dt, str) else None
-    except ValueError:
+        if parsed is None or parsed.tzinfo is None:
+            return None
+        return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    except (ValueError, OverflowError):  # past year 1 or 9999 in UTC
         return None
-    if parsed is None or parsed.tzinfo is None:
-        return None
-    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def dt_ms(event: dict[str, Any]) -> int | None:
@@ -122,7 +122,11 @@ def _pair(value: Any) -> Any:
 
 
 def _hash(user: Any) -> Any:
-    return hashlib.sha256(user.encode()).hexdigest()[:12] if isinstance(user, str) else user
+    return (
+        hashlib.sha256(user.encode(errors="surrogatepass")).hexdigest()[:12]
+        if isinstance(user, str)
+        else user
+    )
 
 
 def clean(raw: dict[str, Any], sse_id: str) -> dict[str, Any] | None:
@@ -170,7 +174,7 @@ def _frames(response: Any) -> Iterator[Event]:
             if data and sse_id is not None:
                 try:
                     found = json.loads("\n".join(data))
-                except ValueError:
+                except (ValueError, RecursionError):  # dropped by clean, never retried
                     found = {}
                 yield sse_id, found if isinstance(found, dict) else {}
             data = []
@@ -257,7 +261,7 @@ def _batches(
         yield batch
 
 
-def _commit(table: Table, app_id: str, version: int, batch: list[Event]) -> Version | None:
+def _commit(table: Table, app_id: str, version: int, batch: list[Event], last: str) -> Version | None:
     rows: dict[str, dict[str, Any]] = {}
     dup = drop = 0
     for sse_id, raw in batch:
@@ -281,9 +285,7 @@ def _commit(table: Table, app_id: str, version: int, batch: list[Event]) -> Vers
         probe_files = sum(may_match(add.stats, terms) for add in snap.files.values())
         for meta in table.scan(filter=probe).column("meta").to_pylist():
             dup += rows.pop(meta["id"], None) is not None
-    cursor = json.dumps(
-        {"id": batch[-1][0], "n": len(batch), "dup": dup, "drop": drop}, separators=(",", ":")
-    )
+    cursor = json.dumps({"id": last, "n": len(batch), "dup": dup, "drop": drop}, separators=(",", ":"))
     landed = table.append(
         pa.Table.from_pylist(list(rows.values()), schema=SCHEMA), Txn(app_id, version, cursor)
     )
@@ -319,15 +321,20 @@ def ingest(
         table = Table.open(store, root)
     except NotFound:
         table = Table.create(store, root, SCHEMA)
-    committed = 0
+    committed = skipped = 0
     while True:
         txn = table.snapshot().txns.get(app_id)
         version = txn.version if txn else 0
         cursor = json.loads(txn.cursor)["id"] if txn and txn.cursor else None
         for batch in _batches(source.events(cursor), batch_events, batch_seconds, clock):
-            if _commit(table, app_id, version + 1, batch) is None:
+            # A batch of re-sent events ends before the committed cursor: keep that one, never move back.
+            last = max(filter(None, (batch[-1][0], cursor)), key=lambda i: cursor_ms(i) or 0)
+            if _commit(table, app_id, version + 1, batch, last) is None:
+                skipped += 1
+                if skipped == 2:  # one late PUT of a dead life explains one skip; a second is a twin
+                    raise Conflict("ConcurrentTransaction", version + 1)
                 break
-            version, committed = version + 1, committed + 1
+            version, committed, cursor = version + 1, committed + 1, last
             if committed == max_batches:
                 return
         else:
@@ -370,7 +377,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch_seconds=args.batch_seconds,
             max_batches=args.max_batches,
         )
-    except (ValueError, SourceRefused, DropBreaker, SchemaMismatch, SourceGap) as e:
+    except (ValueError, SourceRefused, DropBreaker, SchemaMismatch, SourceGap, Conflict) as e:
         logger.error("ingest stopped: %r", e, extra={"lakelog": {"outcome": "stopped", "error": repr(e)}})
         return 2
     except Exception as e:

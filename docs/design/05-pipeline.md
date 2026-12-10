@@ -14,7 +14,7 @@ at 6.5 ms per MinIO request (03) unless marked *measured*. Out: partitioning (st
 
 | Item | Decision |
 |---|---|
-| Grain, key, writers | One row per recentchange event, key `meta.id` (W: "Unique ID of this event"), append-only. Written by `jobs/ingest_wikimedia.py`, one live instance per `app_id` (a twin raises `ConcurrentTransaction`, 02 section 5); `maintain` only rewrites |
+| Grain, key, writers | One row per recentchange event, key `meta.id` (W: "Unique ID of this event"), append-only. Written by `jobs/ingest_wikimedia.py`, one live instance per `app_id` (a twin's same-version append skips, 02 section 5; its second skip in one life raises `ConcurrentTransaction`, exit 2); `maintain` only rewrites |
 | Promise | No duplicate `meta.id`; no gap after the committed cursor while the cursor is inside the stream's history (~9 days, *measured*) and a late event trails by less than the lookback L (section 2); past either, ingest stops with `source_gap`. Rows visible <= T + one commit after arrival (~10-20 s); dq C6 flags a stale table |
 | Personal data | `user` -> `user_hash` = sha256(user)[:12] (pseudonymous, grouping only); `comment`, `parsedcomment` dropped (data-source.md) |
 
@@ -33,12 +33,12 @@ Schema = the fixture's (created on first run, `Table.create(SCHEMA)`; any later 
 | Part | Decision |
 |---|---|
 | Source | `Source` protocol: `events(cursor: str \| None) -> Iterator[tuple[str, dict]]` (SSE id, raw event). **`SseSource`**: urllib GET of `/v2/stream/recentchange`, `urlopen(timeout=60)`, `Accept: text/event-stream`, `User-Agent: lakelog-ingest/0.1 (<contact>) python-urllib/3.12` (`--contact` or `LAKELOG_CONTACT`, required for live: W Etiquette). Every resume (restart and in-process reconnect) sends `Last-Event-ID` = the id with L ms (`--lookback-ms 5000`) subtracted from each `timestamp` entry; `since` only on a first run. Parses `id:` and `data:`, skips `:` comments and `event:`. EOF (W: 15-min cut), a read timeout, a connection error or a 429: reconnect with the last id seen, backoff 1 s doubling to 60 s; any other 4xx raises `SourceRefused`. **Gap check**, on every resume: if the first event's `meta.dt` is more than 1 h after the id's timestamp (the stream is never that quiet), one WARNING `source_gap` with both timestamps, then `SourceGap` unless `--accept-gap`. **`FixtureSource(path, lookback_ms)`**: id = the line's `_cursor`; a resume from id c restarts at the first line whose `meta.dt` >= c's timestamp - L (the measured server rule, below) |
-| Clean | `clean(raw, sse_id) -> row \| None`: drop canaries (`meta.domain == "canary"`), events without `meta.id`, with an unparsable `meta.dt`, or with a value of the wrong type (dropped, counted `drop`; deterministic, so never retried: streaming rule 5). Idempotent: a row already clean (has `user_hash`, no `user`) passes unchanged, so the fixture source reuses it |
+| Clean | `clean(raw, sse_id) -> row \| None`: drop canaries (`meta.domain == "canary"`), events without `meta.id`, with an unparsable or out-of-range `meta.dt`, a data frame too deep to parse, or with a value of the wrong type (dropped, counted `drop`; deterministic, so never retried: streaming rule 5). Idempotent: a row already clean (has `user_hash`, no `user`) passes unchanged, so the fixture source reuses it |
 | Batch | Closes at `N = 500` consumed events or `T = 10 s` after its first event (injected monotonic clock); a source that ends (fixture) flushes the rest. No events, no commit |
 | Dedupe | **Inside the batch:** keep the first copy per `meta.id`. **Against the table:** `scan(filter=[("meta.dt", ">=", min batch dt), ("meta.id", "in", batch ids)])`; hits are dropped. A re-sent event carries the same `meta.dt`, so its first copy is always in range; stats pruning reads only the files whose `meta.dt` max reaches the batch (usually 1-2 GETs). Both count as `dup` |
 | Breaker | `drop > 10%` of a batch with `n >= 100` raises `DropBreaker` before the commit (a schema break, not bad rows: streaming rule 6) |
-| Commit | One `append(rows, Txn(app_id, version, cursor))` per batch, even with 0 rows left (the cursor and counts still move). `version = txns[app].version + 1` (first batch 1). `cursor = {"id": <last SSE id>, "n": consumed, "dup": d, "drop": r}` (compact JSON) |
-| Start = resume | Open the table (create on `NotFound`); `txns.get(app)` -> (version, cursor); the source resumes from `cursor["id"]`. **`append` returning `None`** (02 section 5: a late PUT of an earlier cut landed) takes the same path: re-read `txns[app]`, resume. **Exit 2** (stop, call a human: the same input fails again) on `SourceRefused`, `DropBreaker`, `SchemaMismatch`, `SourceGap`; any other exception exits 1 and the supervisor loop restarts (crash-only, no in-process retry) |
+| Commit | One `append(rows, Txn(app_id, version, cursor))` per batch, even with 0 rows left (the cursor and counts still move). `version = txns[app].version + 1` (first batch 1). `cursor = {"id": <last SSE id>, "n": consumed, "dup": d, "drop": r}` (compact JSON); the id is the later of the batch's last id and the committed one by `cursor_ms`, so a batch of re-sent events never moves the cursor back |
+| Start = resume | Open the table (create on `NotFound`); `txns.get(app)` -> (version, cursor); the source resumes from `cursor["id"]`. **`append` returning `None`** (02 section 5: a late PUT of an earlier cut landed) takes the same path: re-read `txns[app]`, resume. **Exit 2** (stop, call a human: the same input fails again) on `SourceRefused`, `DropBreaker`, `SchemaMismatch`, `SourceGap`, `Conflict` (a twin: one late PUT of a dead life explains one skip per life, a second skip does not); any other exception exits 1 and the supervisor loop restarts (crash-only, no in-process retry) |
 
 **A resume skips; it does not re-deliver (*measured*, W corrected).** The SSE id is the delivering event's Kafka timestamp + 1 ms
 (278 of 300 fixture rows: `meta.dt` + 1), and the server resumes at the first event with a timestamp >= it. A same-millisecond
@@ -98,7 +98,7 @@ pointer lags (03 section 6); mid-vacuum -> the next run recomputes and finishes.
 
 | # | Check | Fails when |
 |---|---|---|
-| C1 | `scan(version=v)` row count == DuckDB `count(*)` over S's live files (fetched with `store.get` into a temp dir, read by `read_parquet`) | Unequal |
+| C1 | `scan(version=v)` row count == DuckDB `count(*)` over S's live files (fetched once with `store.get` into a temp dir, read by `read_parquet`) == the sum of `stats.num_records` over S's live files | Unequal (a file rewritten or truncated out of band fails here without `--source fixture`) |
 | C2 | `count(DISTINCT meta.id)` == rows, on both engines; `meta.id IS NULL` count == 0. With `--source fixture[:path]` the source column is the fixture's 300 ids and the table's id set must equal it | Any duplicate or null id; an id set other than the fixture's |
 | C3 | The app's ingest commits (`history()` up to v) carry `Txn` versions 1..M with no gap or repeat, and `txns[app].version == M` | Gap or repeat |
 | C4 | Per batch: rows in its `Add`s (`stats.num_records`) == `n - dup - drop` from its cursor; total rows == the sum over batches (in = published + rejected) | Any mismatch |
@@ -122,7 +122,7 @@ since the last checkpoint (not built).
 
 No scheduler. Runbook: `while uv run python -m jobs.ingest_wikimedia $ARGS; [ $? -eq 1 ]; do sleep 5; done` (restarts on 1 only;
 exit 2 stops the loop instead of reconnecting to Wikimedia every 5 s), cron `*/10 * * * * make maintain` and `0 * * * * make dq`.
-`jobs/common.py`: `open_table(uri)`, `setup_logging()` (one JSON line per record, the existing `extra={"lakelog": ...}` merged).
+`jobs/common.py`: `store_at(uri)`, `setup_logging()` (one JSON line per record, the existing `extra={"lakelog": ...}` merged).
 Exit codes: ingest 0 at fixture end or `--max-batches`, 2 on a stop (section 2), else 1; maintain 0 (a lost compaction is logged
 `conflict`), 1 if a step raised anything else (later steps still run); dq as section 4.
 

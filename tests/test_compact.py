@@ -77,6 +77,22 @@ def test_compaction_commits_nothing_without_two_small_files() -> None:
     assert load_snapshot(store, "t").version == 2
 
 
+def test_a_file_of_exactly_the_small_size_is_not_small() -> None:
+    store = MemoryStore()
+    table, _ = chunked(store, [0, 1])
+    biggest = max(a.size for a in table.snapshot().files.values())
+    assert table.compact(small=biggest) is None
+    assert table.compact(small=biggest + 1) == 3
+
+
+def test_compaction_plans_from_the_latest_version_not_the_handle_cache() -> None:
+    store = MemoryStore()
+    table, _ = chunked(store, [0, 1])
+    Table.open(store, "t").append(chunk(2, FIXTURE_SCHEMA))
+    assert table.compact() == 4
+    assert len(table.snapshot().files) == 1
+
+
 def test_compaction_projects_files_written_before_a_schema_change() -> None:
     store = MemoryStore()
     table, _ = chunked(store, [0, 1])

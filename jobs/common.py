@@ -8,7 +8,6 @@ from typing import Any
 import boto3
 
 from lakelog.store import LocalStore, ObjectStore, S3Store
-from lakelog.table import Table
 
 
 def store_at(uri: str) -> tuple[ObjectStore, str]:
@@ -19,10 +18,6 @@ def store_at(uri: str) -> tuple[ObjectStore, str]:
         return S3Store(client, bucket, prefix), name
     path = Path(uri)
     return LocalStore(path.parent), path.name
-
-
-def open_table(uri: str) -> Table:
-    return Table.open(*store_at(uri))
 
 
 class JsonLines(logging.Handler):

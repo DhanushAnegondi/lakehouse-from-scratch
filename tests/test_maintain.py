@@ -78,7 +78,6 @@ def test_maintain_runs_every_step_after_a_failed_compaction(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    capfd: pytest.CaptureFixture[str],
     error: Exception,
     code: int,
 ) -> None:
@@ -93,9 +92,9 @@ def test_maintain_runs_every_step_after_a_failed_compaction(
     assert pointed(uri) == 6
     assert "data/orphan.parquet" not in data_keys(local_table(uri).store, uri.name)
     assert sorted(p.name for p in (tmp_path / TMP).iterdir()) == ["fresh"]
-    if isinstance(error, Conflict):
-        logged = [
-            r.getMessage() + json.dumps(r.__dict__.get("lakelog", {}), default=str) for r in caplog.records
-        ]
-        out, err = capfd.readouterr()
-        assert any("conflict" in text.lower() for text in [*logged, out, err])
+    steps = [r.__dict__["lakelog"] for r in caplog.records if "step" in r.__dict__.get("lakelog", {})]
+    assert [(s["step"], s["outcome"]) for s in steps] == [
+        ("compact", "conflict" if code == 0 else "failed"),
+        ("checkpoint", "done"),
+        ("vacuum", "done"),
+    ]

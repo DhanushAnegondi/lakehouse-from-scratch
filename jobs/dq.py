@@ -4,10 +4,12 @@ import logging
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow as pa
 
 from jobs.common import setup_logging, store_at
 from jobs.ingest_wikimedia import FIXTURE
@@ -51,29 +53,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         (i, c, t) for i, c in commits for t in c.actions if isinstance(t, Txn) and t.app_id == args.app_id
     ]
     live = [data_key(root, p) for p in sorted(snap.files)]
+    live_rows = sum(rows_of(a) for a in snap.files.values())
+    want = None if fixture_ids is None else len(fixture_ids)
+    tmp = tempfile.TemporaryDirectory()
+
+    @cache
+    def scanned() -> pa.Table:
+        return table.scan(version=v)
+
+    @cache
+    def fetched() -> str:
+        for k, key in enumerate(live):
+            (Path(tmp.name) / f"{k}.parquet").write_bytes(store.get(key))
+        return f"read_parquet('{tmp.name}/*.parquet')"
 
     def duck(select: str) -> tuple[Any, ...]:
-        with tempfile.TemporaryDirectory() as tmp:
-            for k, key in enumerate(live):
-                (Path(tmp) / f"{k}.parquet").write_bytes(store.get(key))
-            found = (
-                duckdb.execute(f"select {select} from read_parquet('{tmp}/*.parquet')").fetchone()
-                if live
-                else None
-            )
+        found = duckdb.execute(f"select {select} from {fetched()}").fetchone() if live else None
         return found or (0, 0)
 
-    def c1() -> Row:
-        n, d = table.scan(version=v).num_rows, duck("count(*)")[0]
-        want = None if fixture_ids is None else len(fixture_ids)
-        return str(n), str(d), str(want or "-"), n == d and want in (None, n)
+    def c1() -> Row:  # the rows read == the rows the log committed, on both engines
+        n, d = scanned().num_rows, duck("count(*)")[0]
+        return f"{n}/{live_rows}", str(d), str(want or "-"), n == d == live_rows and want in (None, n)
 
     def c2() -> Row:
-        ids = [m["id"] for m in table.scan(version=v).column("meta").to_pylist() if m]
-        total = table.scan(version=v).num_rows
+        ids = [m["id"] for m in scanned().column("meta").to_pylist() if m]
+        total = scanned().num_rows
         distinct, nulls = duck("count(distinct meta.id), count(*) filter (where meta.id is null)")
         ok = len(set(ids)) == total == len(ids) and distinct == total and nulls == 0
-        want = None if fixture_ids is None else len(fixture_ids)
         return (
             f"{len(set(ids))}/{total}",
             f"{distinct}/{total}",
@@ -99,7 +105,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             n = sum(rows_of(a) for a in c.actions if isinstance(a, Add))
             total += n
             bad += n != cur.get("n", 0) - cur.get("dup", 0) - cur.get("drop", 0)
-        live_rows = sum(rows_of(a) for a in snap.files.values())
         return str(live_rows), "-", str(total), bad == 0 and live_rows == total
 
     def c5() -> Row:
@@ -128,19 +133,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     failed = False
     print(f"{'check':<5} | {'lakelog':<10} | {'duckdb':<10} | {'source':<10} | verdict (version {v})")
-    for name, run in checks:
-        try:
-            a, b, s, ok = run()
-        except Exception as e:
-            a, b, s, ok = repr(e)[:40], "-", "-", False
-        failed |= not ok
-        print(f"{name:<5} | {a:<10} | {b:<10} | {s:<10} | {'pass' if ok else 'FAIL'}")
-        logger.info(
-            "%s %s",
-            name,
-            "pass" if ok else "fail",
-            extra={"lakelog": {"check": name, "lakelog": a, "duckdb": b, "source": s}},
-        )
+    with tmp:
+        for name, run in checks:
+            try:
+                a, b, s, ok = run()
+            except Exception as e:
+                a, b, s, ok = repr(e)[:40], "-", "-", False
+            failed |= not ok
+            print(f"{name:<5} | {a:<10} | {b:<10} | {s:<10} | {'pass' if ok else 'FAIL'}")
+            logger.info(
+                "%s %s",
+                name,
+                "pass" if ok else "fail",
+                extra={"lakelog": {"check": name, "lakelog": a, "duckdb": b, "source": s}},
+            )
     return int(failed)
 
 

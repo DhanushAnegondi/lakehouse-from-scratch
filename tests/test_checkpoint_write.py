@@ -9,7 +9,7 @@ import pytest
 
 from lakelog.actions import Add, Protocol, Txn, Version
 from lakelog.commit import Transaction, commit
-from lakelog.errors import NotFound, UnsupportedProtocol
+from lakelog.errors import CorruptTable, NotFound, UnsupportedProtocol
 from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
@@ -179,6 +179,32 @@ def test_a_checkpoint_from_a_handle_ahead_of_a_reset_table_is_of_the_table_in_th
     fresh.append(batch(100))
     assert stale.checkpoint() == 1
     assert load_snapshot(store, "t") == replayed(store, "t", 1)
+
+
+class ServesStale(Requests):
+    def __init__(self, inner: MemoryStore, key: str, data: bytes) -> None:
+        super().__init__(inner)
+        self.key, self.data = key, data
+
+    def get(self, key: str) -> bytes:
+        return self.data if key == self.key else super().get(key)
+
+
+def test_a_stale_get_never_publishes_the_old_tables_state_under_the_reset_path() -> None:
+    store = MemoryStore()
+    grown(store, 10)
+    old_ten = store.get(log_key("t", 10))
+    for o in store.list("t/_log/"):
+        if o.key.endswith(".json"):
+            store.delete(o.key)
+    fresh = Table.create(store, "t", SCHEMA, clock=Clock(2000))
+    for i in range(12):
+        fresh.append(batch(100 + i))
+    # A proxy still serves the old commit 10, so the old checkpoint 10 validates and anchors the load (L-011).
+    with pytest.raises(CorruptTable):
+        Table.open(ServesStale(store, log_key("t", 10), old_ten), "t").checkpoint()
+    assert checkpointed(store) == [10]
+    assert pointer(store) == {"version": 10}
 
 
 def test_the_next_checkpoint_supersedes_a_corrupt_pointed_one(caplog: pytest.LogCaptureFixture) -> None:

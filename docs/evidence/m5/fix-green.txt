@@ -1,0 +1,17 @@
+## make check
+tests/unit/test_replay.py .........................                      [ 85%]
+tests/unit/test_s3_store.py ............                                 [ 86%]
+tests/unit/test_schema.py ......                                         [ 87%]
+tests/unit/test_stats.py ............................................... [ 91%]
+........................................................................ [ 98%]
+...............                                                          [100%]
+
+=============== 1043 passed, 42 deselected in 154.66s (0:02:34) ================
+make check exit 0
+## make up && make it && make down (pipefail)
+ Container lakehouse-from-scratch-minio-1 Healthy 
+tests/integration/test_minio_pruning.py .                                [100%]
+
+=============== 36 passed, 1049 deselected in 122.69s (0:02:02) ================
+ Network lakehouse-from-scratch_default Removed 
+make up && make it && make down exit 0

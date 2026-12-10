@@ -23,6 +23,7 @@ from jobs.ingest_wikimedia import (
     main,
 )
 from lakelog.actions import Txn, Version
+from lakelog.errors import Conflict
 from lakelog.log import load_snapshot, read_commit
 from lakelog.store import MemoryStore
 from lakelog.table import Table
@@ -171,12 +172,20 @@ DROPPED: dict[str, dict[str, Any]] = {
     "unparsable-dt": RAW | {"meta": RAW["meta"] | {"dt": "yesterday"}},
     "namespace-not-an-int": RAW | {"namespace": "zero"},
     "title-not-a-string": RAW | {"title": 17},
+    "title-with-a-lone-surrogate": RAW | {"title": "T\ud800"},
+    "dt-before-year-1-in-utc": RAW | {"meta": RAW["meta"] | {"dt": "0001-01-01T00:00:00+05:00"}},
+    "dt-after-year-9999-in-utc": RAW | {"meta": RAW["meta"] | {"dt": "9999-12-31T23:59:59-05:00"}},
 }
 
 
 @pytest.mark.parametrize("raw", DROPPED.values(), ids=DROPPED.keys())
 def test_clean_drops_canaries_and_malformed_events(raw: dict[str, Any]) -> None:
     assert clean(raw, sse_id(T0)) is None
+
+
+def test_clean_hashes_a_user_name_holding_a_lone_surrogate() -> None:
+    hashed = hashlib.sha256(b"\xed\xa0\x80").hexdigest()[:12]  # U+D800 as surrogatepass UTF-8
+    assert clean(RAW | {"user": "\ud800"}, sse_id(T0)) == CLEANED | {"user_hash": hashed}
 
 
 def test_clean_is_idempotent_on_the_fixture() -> None:
@@ -292,6 +301,20 @@ def test_sse_stops_on_refusal(code: int) -> None:
     source = SseSource(CONTACT, opener=Opener(refused(code)), sleep=Sleeps())
     with pytest.raises(SourceRefused):
         next(iter(source.events(None)))
+
+
+@pytest.mark.parametrize("code", [500, 503])
+def test_sse_reconnects_on_a_server_error(code: int) -> None:
+    sleeps = Sleeps()
+    source = SseSource(CONTACT, opener=Opener(refused(code), Stream(frame(0, T0))), sleep=sleeps)
+    assert next(iter(source.events(None)))[1]["meta"]["id"] == "event-0"
+    assert sleeps == [1.0]
+
+
+def test_sse_yields_a_too_deeply_nested_frame_as_an_empty_event() -> None:
+    deep = f"id: {sse_id(T0)}\ndata: {'[' * 100_000}\n\n".encode()
+    source = SseSource(CONTACT, opener=Opener(Stream(deep)), sleep=Sleeps())
+    assert next(iter(source.events(None))) == (sse_id(T0), {})
 
 
 def test_sse_stops_on_a_gap_unless_accepted(caplog: pytest.LogCaptureFixture) -> None:
@@ -435,6 +458,48 @@ def test_a_skipped_append_resumes_from_the_committed_cursor() -> None:
     ]
     assert meta_ids(Table.open(store, "t")) == IDS
     assert [t.version for t in ingest_txns(store, "t")] == list(range(1, len(ingest_txns(store, "t")) + 1))
+
+
+def committed_ms(store: MemoryStore) -> int:
+    return cursor_ms(json.loads(load_snapshot(store, "t").txns[APP].cursor or "")["id"])
+
+
+def test_a_crash_after_every_first_commit_never_moves_the_cursor_back() -> None:
+    store = MemoryStore()
+    source = FixtureSource(FIXTURE_PATH, 2500)
+    ingest(store, "t", source, app_id=APP, batch_events=9, max_batches=20, clock=Ticker())
+    stamps = [committed_ms(store)]
+    for _ in range(4):
+        top = load_snapshot(store, "t").version
+        with pytest.raises(Killed):
+            ingest(KillAt(store, "t", "after_commit", top + 1), "t", source, app_id=APP, batch_events=9)
+        stamps.append(committed_ms(store))
+    assert stamps == sorted(stamps)
+    ids = meta_ids(Table.open(store, "t"))
+    assert ids == sorted(set(ids))
+
+
+class RivalWinsEveryClaim(MemoryStore):
+    busy = False
+
+    def put_if_absent(self, key: str, data: bytes) -> None:
+        if key.startswith("t/_log/") and key != log_key("t", 0) and not self.busy:
+            self.busy = True
+            empty = pa.Table.from_pylist([], schema=SCHEMA)
+            Table.open(self, "t").append(empty, Txn(APP, int(Path(key).stem), cursor(LINES[0], 0)))
+            self.busy = False
+        super().put_if_absent(key, data)
+
+
+@pytest.mark.timeout(20)
+def test_a_twin_stops_on_its_second_skipped_append(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = RivalWinsEveryClaim()
+    with pytest.raises(Conflict) as stopped:
+        ingest(store, "t", FixtureSource(FIXTURE_PATH, 1000), app_id=APP, batch_events=50, clock=Ticker())
+    assert stopped.value.kind == "ConcurrentTransaction"
+    assert [t.version for t in ingest_txns(store, "t")] == [1, 2]
+    monkeypatch.setattr("jobs.ingest_wikimedia.store_at", lambda uri: (RivalWinsEveryClaim(), "t"))
+    assert main(["--table", "t", "--app-id", APP, "--source", "fixture"]) == 2
 
 
 def test_redelivery_inside_and_across_batches_is_dropped() -> None:

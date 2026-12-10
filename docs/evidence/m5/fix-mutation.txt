@@ -1,0 +1,33 @@
+CAUGHT    ingest-1 5xx is a refusal, not a reconnect [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_sse_reconnects_on_a_server_error[500] - job... | 1 failed, 17 passed in 0.47s
+CAUGHT    ingest-5 surrogate check removed from _fits [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[title-with-a-lone-surrogate] | 1 failed, 8 passed in 0.37s
+CAUGHT    ingest-6 cursor = the batch's last id again [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_a_crash_after_every_first_commit_never_moves_the_cursor_back | 1 failed, 45 passed in 3.51s
+CAUGHT    ingest-7 a twin never stops [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_a_twin_stops_on_its_second_skipped_append | 1 failed, 46 passed in 23.49s
+CAUGHT    ingest-8 normal_dt lets OverflowError out [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[dt-before-year-1-in-utc] | 1 failed, 9 passed in 0.40s
+CAUGHT    ingest-9 _frames lets RecursionError out [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_sse_yields_a_too_deeply_nested_frame_as_an_empty_event | 1 failed, 19 passed in 0.50s
+CAUGHT    ingest-10 user hash without surrogatepass [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_clean_hashes_a_user_name_holding_a_lone_surrogate | 1 failed, 11 passed in 0.38s
+CAUGHT    ingest-11 Conflict exits 1, not 2 [tests/test_ingest.py]
+          FAILED tests/test_ingest.py::test_a_twin_stops_on_its_second_skipped_append | 1 failed, 46 passed in 3.65s
+CAUGHT    compact-2 compaction plans from the handle's cached snapshot [tests/test_compact.py]
+          FAILED tests/test_compact.py::test_compaction_plans_from_the_latest_version_not_the_handle_cache | 1 failed, 4 passed in 0.46s
+CAUGHT    compact-3 size < small becomes size <= small [tests/test_compact.py]
+          FAILED tests/test_compact.py::test_a_file_of_exactly_the_small_size_is_not_small | 1 failed, 3 passed in 0.39s
+CAUGHT    checkpoint-2 identity check against commit 0 removed [tests/test_checkpoint_write.py]
+          FAILED tests/test_checkpoint_write.py::test_a_stale_get_never_publishes_the_old_tables_state_under_the_reset_path | 1 failed, 10 passed in 0.46s
+CAUGHT    dq-1 C5 always passes [tests/test_dq.py]
+          FAILED tests/test_dq.py::test_dq_fails_on_planted_defects[compaction-lost-rows] | 1 failed, 9 passed in 2.06s
+CAUGHT    dq-2 C4 drops live rows == sum over batches [tests/test_dq.py]
+          FAILED tests/test_dq.py::test_dq_fails_on_planted_defects[rows-without-a-txn] | 1 failed, 6 passed in 1.81s
+CAUGHT    dq-4 C1 drops lakelog == DuckDB [tests/test_dq.py]
+          FAILED tests/test_dq.py::test_dq_c1_fails_when_the_lakelog_reader_and_duckdb_disagree | 1 failed, 10 passed in 2.17s
+CAUGHT    dq-5 C1 drops rows read == rows committed [tests/test_dq.py]
+          FAILED tests/test_dq.py::test_dq_fails_on_planted_defects[live-file-rewritten-short] | 1 failed, 8 passed in 1.44s
+CAUGHT    maintain-4 a lost compaction is logged as failed [tests/test_maintain.py]
+          FAILED tests/test_maintain.py::test_maintain_runs_every_step_after_a_failed_compaction[error0-0] | 1 failed, 2 passed in 1.04s
+16/16 caught
