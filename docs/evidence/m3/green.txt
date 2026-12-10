@@ -1,0 +1,53 @@
+# M3 GREEN (T30, T31), branch m3-checkpoints; 2026-12-10T03:47:44Z
+# Python 3.12.3 | pyarrow 26.0.1 | the same RED files as docs/evidence/m3/red.txt
+
+## 1. The RED suite, per file
+$ uv run pytest -q -p no:cacheprovider tests/test_checkpoint_read.py tests/test_checkpoint_write.py tests/test_time_travel.py tests/test_checkpoint_perf.py tests/test_checkpoint_equivalence.py tests/unit/test_actions_arrow_safe.py tests/unit/test_checkpoint_codec.py tests/property/test_checkpoint_property.py
+.................................................................        [100%]
+137 passed in 53.26s
+tests/test_checkpoint_read.py                    47 passed in 6.81s
+tests/test_checkpoint_write.py                   13 passed in 1.52s
+tests/test_time_travel.py                        26 passed in 1.17s
+tests/test_checkpoint_perf.py                    5 passed in 3.31s
+tests/test_checkpoint_equivalence.py             10 passed in 9.44s
+tests/unit/test_actions_arrow_safe.py            11 passed in 0.12s
+tests/unit/test_checkpoint_codec.py              24 passed in 9.49s
+tests/property/test_checkpoint_property.py       1 passed in 20.83s
+
+## 2. make check (lint, type, test), tail
+$ make check
+tests/test_commit.py ............                                        [ 29%]
+tests/test_commit_loop.py .............................................. [ 36%]
+........                                                                 [ 37%]
+tests/test_delete_where.py ...............                               [ 39%]
+tests/test_idempotent_append.py .................                        [ 42%]
+tests/test_log.py ..........                                             [ 43%]
+tests/test_smoke.py .                                                    [ 44%]
+tests/test_table.py ..............................                       [ 48%]
+tests/test_time_travel.py ..........................                     [ 52%]
+tests/unit/test_actions.py ............................................. [ 59%]
+......................................                                   [ 65%]
+tests/unit/test_actions_arrow_safe.py ...........                        [ 67%]
+tests/unit/test_actions_defaults.py .........                            [ 68%]
+tests/unit/test_checkpoint_codec.py ........................             [ 72%]
+tests/unit/test_conflict.py ............................................ [ 79%]
+........................................................................ [ 90%]
+......................                                                   [ 93%]
+tests/unit/test_replay.py ........................                       [ 97%]
+tests/unit/test_s3_store.py ............                                 [ 99%]
+tests/unit/test_schema.py .....                                          [100%]
+
+================ 648 passed, 39 deselected in 87.35s (0:01:27) =================
+
+## 3. MinIO integration
+# M3 make it (MinIO), branch m3-checkpoints; 2026-12-10T03:51:55Z
+$ make up && make it && make down
+collected 687 items / 654 deselected / 33 selected
+
+tests/chaos/test_concurrent_writers.py .                                 [  3%]
+tests/contract/test_store_contract.py ............................       [ 87%]
+tests/integration/test_minio_checkpoints.py ..                           [ 93%]
+tests/integration/test_minio_conditional_put.py ..                       [100%]
+
+================ 33 passed, 654 deselected in 77.27s (0:01:17) =================
+(make down afterwards; MinIO was brought up again for the integration mutation and make chaos)

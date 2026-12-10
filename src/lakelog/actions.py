@@ -38,6 +38,14 @@ class Field:
             )
 
 
+def _arrow_safe(*texts: str | None, ints: tuple[int, ...] = ()) -> None:
+    for text in texts:
+        if isinstance(text, str):  # a wrong type is left to write_commit's round trip
+            text.encode()  # UnicodeEncodeError (a ValueError) for a lone surrogate
+    if any(isinstance(i, int) and i >= 2**63 for i in ints):
+        raise ValueError(f"{ints} do not all fit in int64")
+
+
 def _inside_table(path: str) -> None:
     parts = path.split("/")
     if parts[0] != "data" or len(parts) < 2 or any(p in ("", ".", "..") for p in parts) or "\x00" in path:
@@ -53,6 +61,7 @@ class Add:
 
     def __post_init__(self) -> None:
         _inside_table(self.path)
+        _arrow_safe(self.path, self.stats, ints=(self.size,))
         if self.size < 0:
             raise ValueError(f"add {self.path!r}: size {self.size} is negative")
 
@@ -64,6 +73,7 @@ class Remove:
 
     def __post_init__(self) -> None:
         _inside_table(self.path)
+        _arrow_safe(self.path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +108,7 @@ class Txn:
     cursor: str | None = None
 
     def __post_init__(self) -> None:
+        _arrow_safe(self.app_id, self.cursor, ints=(self.version,))
         if self.version < 0:
             raise ValueError(f"txn {self.app_id!r}: version {self.version} is negative")
 
@@ -113,6 +124,9 @@ class CommitInfo:
     operation: str
     commit_id: str
     read_version: int | None = None
+
+    def __post_init__(self) -> None:
+        _arrow_safe(ints=(self.timestamp_ms,))
 
 
 Action = Add | Remove | Metadata | Protocol | Txn
@@ -197,6 +211,14 @@ def _flat_json(a: Add | Remove | Protocol | Txn | Unknown | CommitInfo) -> dict[
     return {f.name: v for f in fields if (type(v := getattr(a, f.name)), v) != (type(f.default), f.default)}
 
 
+def metadata_json(m: Metadata) -> str:
+    return json.dumps(_action_json(m), sort_keys=True, separators=(",", ":"))
+
+
+def metadata_from_json(text: str) -> Metadata:
+    return _metadata(json.loads(text, object_pairs_hook=_unique_keys))
+
+
 def encode_commit(commit: Commit) -> bytes:
     lines = [("commit_info", _flat_json(commit.info))]
     lines += [(TAGS[type(a)], _action_json(a)) for a in commit.actions]
@@ -249,10 +271,14 @@ def _field(d: Any) -> Field:
     )
 
 
+def _metadata(body: Any) -> Metadata:
+    schema = tuple(map(_field, _typed(body["schema"]["fields"], list)))
+    return Metadata(_typed(body["table_id"], str), schema, _typed(body["next_field_id"], int))
+
+
 def _action(tag: str, body: Any) -> Action | Unknown:
     if tag == "metadata":
-        schema = tuple(map(_field, _typed(body["schema"]["fields"], list)))
-        return Metadata(_typed(body["table_id"], str), schema, _typed(body["next_field_id"], int))
+        return _metadata(body)
     return _flat(FLAT[tag], body) if tag in FLAT else Unknown(tag)
 
 

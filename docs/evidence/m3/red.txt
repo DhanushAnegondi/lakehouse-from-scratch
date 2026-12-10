@@ -1,0 +1,485 @@
+# M3 RED (T30-T32 tests written before the code)
+# branch m3-checkpoints, base 5a7bb96 + uncommitted tests; 2026-12-10T03:30:07Z
+# Python 3.12.3 | pytest 9.2.0 | pyarrow 26.0.1 | hypothesis 6.170.35
+
+## 1. Unit tier, as make test runs it (default addopts), collection errors kept going
+$ uv run pytest --continue-on-collection-errors -q --tb=line -rfE tests/test_checkpoint_read.py tests/test_checkpoint_write.py tests/test_time_travel.py tests/test_checkpoint_perf.py tests/test_checkpoint_equivalence.py tests/unit/test_actions_arrow_safe.py tests/unit/test_checkpoint_codec.py tests/property/test_checkpoint_property.py
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF..FFF.FFFFFFFFFF..FFFFFFFFFF [ 70%]
+FFFFFFFFFFFFFFEEEEEFFFFFFFF.FF                                           [100%]
+==================================== ERRORS ====================================
+____________ ERROR collecting tests/test_checkpoint_equivalence.py _____________
+'equivalence' not found in `markers` configuration option
+_____________ ERROR collecting tests/unit/test_checkpoint_codec.py _____________
+ImportError while importing test module 'tests/unit/test_checkpoint_codec.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_checkpoint_codec.py:11: in <module>
+    from lakelog.actions import (
+E   ImportError: cannot import name 'metadata_from_json' from 'lakelog.actions' (src/lakelog/actions.py)
+_________ ERROR collecting tests/property/test_checkpoint_property.py __________
+ImportError while importing test module 'tests/property/test_checkpoint_property.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/property/test_checkpoint_property.py:24: in <module>
+    from lakelog.checkpoint import decode_checkpoint, encode_checkpoint
+E   ModuleNotFoundError: No module named 'lakelog.checkpoint'
+_ ERROR at setup of test_a_cold_load_at_ten_thousand_commits_is_under_two_seconds_with_no_list_and_fourteen_gets _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16553-7776] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16554-7777] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16555-7777] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+=================================== FAILURES ===================================
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f8dc49e0>.lists
+tests/test_checkpoint_read.py:45: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f878fe60>.lists
+tests/test_checkpoint_read.py:45: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f875f920>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f9184590>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f8d98500>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f8b7b170>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f878fbf0>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f91463c0>.lists
+tests/test_checkpoint_read.py:61: assert 1 == 0
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0fa7fdf70>)
+tests/test_checkpoint_read.py:118: assert []
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f10>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0fa7fdf70>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f87b5f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:109: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8761ca0>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f87bae10>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f87b5f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   assert []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_read.py:118: assert []
+E   AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...24.json', ...]
+      
+      At index 0 diff: 't/_log/00000000000000000000.json' != 't/_log/00000000000000000020.checkpoint.parquet'
+      Left contains 17 more items, first extra item: 't/_log/00000000000000000009.json'
+      Use -v to get more diff
+tests/test_checkpoint_read.py:130: AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...24.json', ...]
+E   AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...24.json', ...]
+      
+      At index 0 diff: 't/_log/00000000000000000000.json' != 't/_log/00000000000000000020.checkpoint.parquet'
+      Left contains 17 more items, first extra item: 't/_log/00000000000000000009.json'
+      Use -v to get more diff
+tests/test_checkpoint_read.py:130: AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...24.json', ...]
+E   assert 1 == 0
+     +  where 1 = lists()
+     +    where lists = <tests.checkpoints.Requests object at 0x7da0f8b99d60>.lists
+tests/test_checkpoint_read.py:140: assert 1 == 0
+E   AssertionError: assert 131 == ((((3 + 100) + 1) + 1) + 1)
+     +  where 131 = len(['t/_log/00000000000000000000.json', 't/_log/00000000000000000001.json', 't/_log/00000000000000000002.json', 't/_log/00000000000000000003.json', 't/_log/00000000000000000004.json', 't/_log/00000000000000000005.json', ...])
+     +    where ['t/_log/00000000000000000000.json', 't/_log/00000000000000000001.json', 't/_log/00000000000000000002.json', 't/_log/00000000000000000003.json', 't/_log/00000000000000000004.json', 't/_log/00000000000000000005.json', ...] = gets()
+     +      where gets = <tests.checkpoints.Requests object at 0x7da0f87bb1d0>.gets
+tests/test_checkpoint_read.py:153: AssertionError: assert 131 == ((((3 + 100) + 1) + 1) + 1)
+E   AssertionError: assert 1211 == (((((1 + 1) + 1) + 100) + 1100) + 1)
+     +  where 1211 = len(['t/_log/00000000000000000000.json', 't/_log/00000000000000000001.json', 't/_log/00000000000000000002.json', 't/_log/00000000000000000003.json', 't/_log/00000000000000000004.json', 't/_log/00000000000000000005.json', ...])
+     +    where ['t/_log/00000000000000000000.json', 't/_log/00000000000000000001.json', 't/_log/00000000000000000002.json', 't/_log/00000000000000000003.json', 't/_log/00000000000000000004.json', 't/_log/00000000000000000005.json', ...] = gets()
+     +      where gets = <tests.checkpoints.Requests object at 0x7da0f878ff20>.gets
+tests/test_checkpoint_read.py:172: AssertionError: assert 1211 == (((((1 + 1) + 1) + 100) + 1100) + 1)
+E   AssertionError: assert Snapshot(vers...pingproxy({})) == Snapshot(vers...pingproxy({}))
+      
+      Omitting 4 identical items, use -vv to show
+      Differing attributes:
+      ['version', 'timestamp_ms', 'files']
+      
+      Drill down into differing attribute version:
+        version: 1009 != 1210...
+      
+      ...Full output truncated, use '-vv' to show
+tests/test_checkpoint_read.py:180: AssertionError: assert Snapshot(vers...pingproxy({})) == Snapshot(vers...pingproxy({}))
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/test_checkpoint_read.py:190: AttributeError: 'Table' object has no attribute 'checkpoint'
+E   AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...14.json', ...]
+      
+      At index 0 diff: 't/_log/00000000000000000000.json' != 't/_log/00000000000000000010.checkpoint.parquet'
+      Left contains 8 more items, first extra item: 't/_log/00000000000000000018.json'
+      Use -v to get more diff
+tests/test_checkpoint_read.py:211: AssertionError: assert ['t/_log/0000...05.json', ...] == ['t/_log/0000...14.json', ...]
+E   AssertionError: assert [('list', 't/_log/')] == [('get', 't/_...000000.json')]
+      
+      At index 0 diff: ('list', 't/_log/') != ('get', 't/_log/00000000000000000000.json')
+      Use -v to get more diff
+tests/test_checkpoint_read.py:229: AssertionError: assert [('list', 't/_log/')] == [('get', 't/_...000000.json')]
+E   assert [] == [10, 20]
+      
+      Right contains 2 more items, first extra item: 10
+      Use -v to get more diff
+tests/test_checkpoint_write.py:48: assert [] == [10, 20]
+E   assert [] == [10]
+      
+      Right contains one more item: 10
+      Use -v to get more diff
+tests/test_checkpoint_write.py:68: assert [] == [10]
+E   AssertionError: assert 'failed' in []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f87662a0>)
+tests/test_checkpoint_write.py:101: AssertionError: assert 'failed' in []
+E   AssertionError: assert 'failed' in []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8655f70>)
+tests/test_checkpoint_write.py:101: AssertionError: assert 'failed' in []
+E   AssertionError: assert 'failed' in []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8795f70>)
+tests/test_checkpoint_write.py:101: AssertionError: assert 'failed' in []
+E   AssertionError: assert 'failed' in []
+     +  where [] = warnings(<_pytest.logging.LogCaptureFixture object at 0x7da0f8656f00>)
+tests/test_checkpoint_write.py:112: AssertionError: assert 'failed' in []
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/test_checkpoint_write.py:127: AttributeError: 'Table' object has no attribute 'checkpoint'
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/test_checkpoint_write.py:140: AttributeError: 'Table' object has no attribute 'checkpoint'
+E   lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+src/lakelog/store.py:63: lakelog.errors.NotFound: t/_log/00000000000000000020.checkpoint.parquet
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/test_checkpoint_write.py:164: AttributeError: 'Table' object has no attribute 'checkpoint'
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/test_checkpoint_write.py:185: AttributeError: 'Table' object has no attribute 'checkpoint'
+E   AssertionError: assert [] == ['t/_log/0000...24.json', ...]
+      
+      Right contains 12 more items, first extra item: 't/_log/00000000000000000020.checkpoint.parquet'
+      Use -v to get more diff
+tests/test_checkpoint_write.py:225: AssertionError: assert [] == ['t/_log/0000...24.json', ...]
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:42: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:50: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:50: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:50: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:50: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:58: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:58: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:65: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:65: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:84: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+tests/test_time_travel.py:84: TypeError: Table.snapshot() got an unexpected keyword argument 'as_of'
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE ValueError
+tests/unit/test_actions_arrow_safe.py:28: Failed: DID NOT RAISE ValueError
+E   Failed: DID NOT RAISE CorruptTable
+tests/unit/test_actions_arrow_safe.py:45: Failed: DID NOT RAISE CorruptTable
+E   Failed: DID NOT RAISE CorruptTable
+tests/unit/test_actions_arrow_safe.py:45: Failed: DID NOT RAISE CorruptTable
+=========================== short test summary info ============================
+FAILED tests/test_checkpoint_read.py::test_a_cold_latest_load_reads_pointer_checkpoint_and_tail_with_no_list[memory]
+FAILED tests/test_checkpoint_read.py::test_a_cold_latest_load_reads_pointer_checkpoint_and_tail_with_no_list[local]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[memory-below-the-latest-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[memory-on-a-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[memory-below-the-first-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[local-below-the-latest-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[local-on-a-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[local-below-the-first-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-torn-half]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-not-parquet]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-header-count-off-by-one]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-extra-column]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-foreign-commit-id]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-foreign-timestamp]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-reader-two-protocol]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-checkpoint-deleted]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-newer-than-any-commit]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-torn]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-version-negative]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-not-an-object]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-to-a-missing-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-torn-half]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-not-parquet]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-header-count-off-by-one]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-extra-column]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-foreign-commit-id]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-foreign-timestamp]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-reader-two-protocol]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-checkpoint-deleted]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-newer-than-any-commit]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-torn]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-version-negative]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-not-an-object]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-to-a-missing-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_missing_pointer_re_anchors_from_one_list_without_a_warning[memory]
+FAILED tests/test_checkpoint_read.py::test_a_missing_pointer_re_anchors_from_one_list_without_a_warning[local]
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_within_stale_is_used_as_is
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_on_the_newest_listed_checkpoint
+FAILED tests/test_checkpoint_read.py::test_a_frozen_pointer_still_reads_the_exact_latest_with_one_list
+FAILED tests/test_checkpoint_read.py::test_a_warm_snapshot_whose_catch_up_is_cut_reloads_the_exact_latest
+FAILED tests/test_checkpoint_read.py::test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_list
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_deleted_anchors_on_the_next_listed_one
+FAILED tests/test_checkpoint_read.py::test_open_checks_existence_with_one_get_of_version_zero_and_no_list
+FAILED tests/test_checkpoint_write.py::test_every_tenth_table_write_checkpoints_and_then_moves_the_pointer
+FAILED tests/test_checkpoint_write.py::test_a_delete_or_a_txn_append_landing_on_a_multiple_also_checkpoints
+FAILED tests/test_checkpoint_write.py::test_a_failing_checkpoint_put_never_fails_the_commit_it_follows[OSError]
+FAILED tests/test_checkpoint_write.py::test_a_failing_checkpoint_put_never_fails_the_commit_it_follows[RuntimeError]
+FAILED tests/test_checkpoint_write.py::test_a_failing_checkpoint_put_never_fails_the_commit_it_follows[ValueError]
+FAILED tests/test_checkpoint_write.py::test_a_failing_pointer_put_leaves_a_checkpoint_that_pinned_reads_use
+FAILED tests/test_checkpoint_write.py::test_an_explicit_checkpoint_at_a_non_multiple_moves_the_pointer_there
+FAILED tests/test_checkpoint_write.py::test_an_explicit_checkpoint_raises_when_its_put_fails
+FAILED tests/test_checkpoint_write.py::test_rewriting_a_corrupt_checkpoint_repairs_it
+FAILED tests/test_checkpoint_write.py::test_concurrent_checkpointers_of_one_version_write_equal_bytes
+FAILED tests/test_checkpoint_write.py::test_checkpointers_racing_a_committer_leave_every_version_loading_exactly
+FAILED tests/test_checkpoint_write.py::test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkpoint
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-1000-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-3000-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-4999-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-5000-1]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-5001-2]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-5500-3]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-6000-4]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-1000-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-3000-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-4999-0]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-5000-1]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-5001-2]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-5500-3]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-6000-4]
+FAILED tests/test_time_travel.py::test_as_of_outside_the_stamped_range_is_not_found[memory-before-version-zero]
+FAILED tests/test_time_travel.py::test_as_of_outside_the_stamped_range_is_not_found[memory-after-the-latest]
+FAILED tests/test_time_travel.py::test_as_of_outside_the_stamped_range_is_not_found[local-before-version-zero]
+FAILED tests/test_time_travel.py::test_as_of_outside_the_stamped_range_is_not_found[local-after-the-latest]
+FAILED tests/test_time_travel.py::test_passing_both_a_version_and_as_of_is_a_value_error[memory]
+FAILED tests/test_time_travel.py::test_passing_both_a_version_and_as_of_is_a_value_error[local]
+FAILED tests/test_time_travel.py::test_an_as_of_answer_never_changes_once_given[memory]
+FAILED tests/test_time_travel.py::test_an_as_of_answer_never_changes_once_given[local]
+FAILED tests/test_time_travel.py::test_as_of_across_a_hole_below_the_latest_is_corrupt_not_a_wrong_version[memory]
+FAILED tests/test_time_travel.py::test_as_of_across_a_hole_below_the_latest_is_corrupt_not_a_wrong_version[local]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[add-path-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[add-stats-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[add-size-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[remove-path-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[txn-app-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[txn-cursor-surrogate]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[txn-version-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[commit-info-timestamp-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_a_hand_written_commit_holding_an_unsafe_value_is_corrupt[size-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_a_hand_written_commit_holding_an_unsafe_value_is_corrupt[escaped-lone-surrogate]
+ERROR tests/test_checkpoint_equivalence.py - Failed: 'equivalence' not found ...
+ERROR tests/unit/test_checkpoint_codec.py
+ERROR tests/property/test_checkpoint_property.py
+ERROR tests/test_checkpoint_perf.py::test_a_cold_load_at_ten_thousand_commits_is_under_two_seconds_with_no_list_and_fourteen_gets
+ERROR tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16553-7776]
+ERROR tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16554-7777]
+ERROR tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16555-7777]
+ERROR tests/test_checkpoint_perf.py::test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests
+91 failed, 6 passed, 8 errors in 13.23s
+
+## 2. Equivalence file with the T32 marker registered on the command line (its behaviour RED behind the marker error)
+$ uv run pytest -o 'markers=equivalence: invariant 5' -m 'not integration and not chaos' -q --tb=line tests/test_checkpoint_equivalence.py
+EEEEEE.EEE                                                               [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_writers _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[140] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[139] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[222] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_a_reader_two_commit_fails_the_latest_on_both_paths_and_leaves_older_versions_equal _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[add-swapped-for-another-path] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[tombstone-removed-ms-plus-one] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+_ ERROR at setup of test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[stale-txn-cursor] _
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+=========================== short test summary info ============================
+ERROR tests/test_checkpoint_equivalence.py::test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_writers
+ERROR tests/test_checkpoint_equivalence.py::test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[140]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[139]
+ERROR tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[222]
+ERROR tests/test_checkpoint_equivalence.py::test_a_reader_two_commit_fails_the_latest_on_both_paths_and_leaves_older_versions_equal
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[add-swapped-for-another-path]
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[tombstone-removed-ms-plus-one]
+ERROR tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[stale-txn-cursor]
+1 passed, 9 errors in 5.79s
+
+## 3. MinIO integration (make up running)
+$ uv run pytest -m integration -q --tb=line tests/integration/test_minio_checkpoints.py
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+E   assert [] == [10, 20]
+      
+      Right contains 2 more items, first extra item: 10
+      Use -v to get more diff
+tests/integration/test_minio_checkpoints.py:33: assert [] == [10, 20]
+E   AttributeError: 'Table' object has no attribute 'checkpoint'
+tests/checkpoints.py:179: AttributeError: 'Table' object has no attribute 'checkpoint'
+=========================== short test summary info ============================
+FAILED tests/integration/test_minio_checkpoints.py::test_checkpoints_are_written_and_read_back_on_minio
+FAILED tests/integration/test_minio_checkpoints.py::test_a_cold_load_at_ten_thousand_commits_on_minio_is_under_two_seconds
+2 failed in 2.71s
+
+## 4. mypy (the missing M3 API only)
+$ uv run mypy
+tests/checkpoints.py:179: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_time_travel.py:42: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:43: error: Unexpected keyword argument "as_of" for "scan" of "Table"  [call-arg]
+tests/test_time_travel.py:50: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:52: error: Unexpected keyword argument "as_of" for "scan" of "Table"  [call-arg]
+tests/test_time_travel.py:58: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:60: error: Unexpected keyword argument "as_of" for "scan" of "Table"  [call-arg]
+tests/test_time_travel.py:65: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:71: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:72: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:73: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:74: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:75: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_time_travel.py:84: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_checkpoint_write.py:127: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_write.py:140: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_write.py:147: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_write.py:164: error: Returning Any from function declared to return "Version"  [no-any-return]
+tests/test_checkpoint_write.py:164: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_write.py:169: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_write.py:185: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_read.py:174: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_checkpoint_read.py:190: error: "Table" has no attribute "checkpoint"  [attr-defined]
+tests/test_checkpoint_perf.py:49: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/test_checkpoint_perf.py:59: error: Unexpected keyword argument "as_of" for "snapshot" of "Table"  [call-arg]
+tests/unit/test_checkpoint_codec.py:11: error: Module "lakelog.actions" has no attribute "metadata_from_json"  [attr-defined]
+tests/unit/test_checkpoint_codec.py:11: error: Module "lakelog.actions" has no attribute "metadata_json"  [attr-defined]
+tests/unit/test_checkpoint_codec.py:23: error: Cannot find implementation or library stub for module named "lakelog.checkpoint"  [import-not-found]
+tests/property/test_checkpoint_property.py:24: error: Cannot find implementation or library stub for module named "lakelog.checkpoint"  [import-not-found]
+tests/test_checkpoint_equivalence.py:45: error: "Table" has no attribute "checkpoint"  [attr-defined]
+Found 30 errors in 8 files (checked 50 source files)
+
+## 5. Pre-existing suite with the new files ignored
+511 passed, 37 deselected in 41.70s

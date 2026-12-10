@@ -51,5 +51,6 @@ addopts = ["--strict-markers", "-m", "not integration and not chaos"]
 markers = [
     "integration: needs MinIO running (make up)",
     "chaos: fault-injection scenarios, slow",
+    "equivalence: checkpoint N equals replay 0..N (invariant 5)",
 ]
 timeout = 60

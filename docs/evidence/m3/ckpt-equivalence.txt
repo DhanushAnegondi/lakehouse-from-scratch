@@ -1,0 +1,23 @@
+== make equivalence on the real code (tail) ==
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 687 items / 677 deselected / 10 selected
+
+tests/test_checkpoint_equivalence.py ..........                          [100%]
+
+===================== 10 passed, 677 deselected in 11.51s ======================
+
+== make equivalence with encode_checkpoint skipping tombstones (mutation, reverted) (tail) ==
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000070.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 6 in header')")
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000060.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 5 in header')")
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000050.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 4 in header')")
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000040.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 3 in header')")
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000030.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 2 in header')")
+WARNING  lakelog.checkpoint:log.py:36 checkpoint invalid: t/_log/00000000000000000020.checkpoint.parquet: CorruptTable("malformed checkpoint: ValueError('0 tombstone rows, 0 unique, 1 in header')")
+=========================== short test summary info ============================
+FAILED tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[add-swapped-for-another-path]
+FAILED tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[tombstone-removed-ms-plus-one]
+FAILED tests/test_checkpoint_equivalence.py::test_the_checker_reports_exactly_the_versions_a_doctored_checkpoint_serves[stale-txn-cursor]
+================= 3 failed, 7 passed, 677 deselected in 39.67s =================
+make: *** [Makefile:36: equivalence] Error 1

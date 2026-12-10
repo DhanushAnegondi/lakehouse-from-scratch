@@ -1,0 +1,36 @@
+# M3 perf: the 10k-commit fixture on LocalStore (T31 done-when: snapshot load at 10k commits under 2 s)
+# 2026-12-10T03:46:00Z, branch m3-checkpoints; this laptop: 8 cores
+# Script: docs/evidence/m3/spikes/m3_perf.py (fixture = tests/checkpoints.write_ten_k)
+$ PYTHONPATH=. uv run python docs/evidence/m3/spikes/m3_perf.py
+pyarrow 26.0.1 python 3.12.3
+fixture: 10,000 commits + checkpoints at 7770 and 9990 written in 2.14 s
+cold Table.open().snapshot() at v9999: p50 55.2 ms, max 73.8 ms over 7 runs; GETs [14], LISTs [0]; == replay
+warm snapshot(as_of=ts(7777)) -> 7777: p50 49.3 ms, max 72.4 ms over 7 runs; GETs [24], LISTs [0]
+cold snapshot(as_of=ts(7777)) -> 7777: p50 92.3 ms, max 103.2 ms over 7 runs; GETs [37], LISTs [0]
+checkpoint 9990: 57,603 bytes, 9,891 adds, 99 tombstones, 1 txn apps
+encode_checkpoint: p50 16.3 ms, max 41.9 ms over 7 runs; byte-equal to the file: True
+decode_checkpoint: p50 43.8 ms, max 70.2 ms over 7 runs
+Table.checkpoint() at v9999 (cold load + GET + encode + 2 fsync'd puts): p50 87.4 ms, max 120.6 ms over 3 runs
+reference, M2-style full replay by 10,000 GETs: 511 ms (1 run); equal True
+
+## The perf tests as make check runs them
+$ uv run pytest -q --durations=5 tests/test_checkpoint_perf.py
+.....                                                                    [100%]
+============================= slowest 5 durations ==============================
+2.25s setup    tests/test_checkpoint_perf.py::test_a_cold_load_at_ten_thousand_commits_is_under_two_seconds_with_no_list_and_fourteen_gets
+0.13s call     tests/test_checkpoint_perf.py::test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests
+0.12s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16553-7776]
+0.09s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16554-7777]
+0.09s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16555-7777]
+5 passed in 3.19s
+
+## MinIO (make up), the same fixture uploaded with 16 threads
+$ PYTHONPATH=. uv run python docs/evidence/m3/spikes/m3_perf_minio.py
+uploaded 10,003 objects in 35.7 s
+MinIO cold Table.open().snapshot() at v9999: p50 94 ms, max 143 ms over 7 runs; GETs [14], LISTs [0]
+MinIO cold snapshot(as_of=ts(7777)): p50 185 ms, max 255 ms over 7 runs; GETs [37], LISTs [0]
+
+## Summary
+Cold latest load at 10,000 commits: 14 GETs, 0 LIST; 55 ms p50 LocalStore, 94 ms p50 MinIO (bound 2 s).
+M2-style full replay of the same log: 511 ms LocalStore by 10,000 GETs (plus a 10k LIST on the M2 path).
+as_of at 10k: 24 GETs warm, 37 cold, 0 LIST (bounds 27 and 40).
