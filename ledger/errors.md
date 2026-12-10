@@ -105,6 +105,8 @@ Every error hit while building. Newest on top. Format: symptom, root cause, fix,
 - Follow-up: `git push` -> 403, although `permissions.push` is true. Root cause: a GitHub App user token can write only to
   repos in the App's installation; the new repo is not in it. **Waiting on the user** to add the repo to the App's
   repository access. Commits stay local and green until then.
+- Resolved (2026-12-10): pushed with a fine-grained token scoped to this repo (Contents and Workflows: read and write),
+  passed through a credential helper for the push only, not stored in git config. The `ghu_` tokens still cannot push.
 
 ## E-004 (2026-12-09) `uvx` not on PATH with uv 0.12.0
 - Fix: use `uv tool run`. Check: none needed; noted for agents.
