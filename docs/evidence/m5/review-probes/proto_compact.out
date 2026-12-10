@@ -1,0 +1,5 @@
+compaction claimed after a rival ingest append: version 6 live files 2
+ingest after a rival compaction: version 8 live files 2
+rows 300 distinct ids 300 txn 6
+time travel v4 rows 200 | v6 (after 1st compaction) 250
+probe hits 5 of 5; data GETs 1 bytes 13237 of table bytes 48063

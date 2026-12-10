@@ -1,0 +1,58 @@
+$ make check
+tests/test_log.py ..........                                             [ 38%]
+tests/test_maintain.py ....                                              [ 38%]
+tests/test_pruning.py ...................                                [ 40%]
+tests/test_schema_evolution.py ......................................... [ 44%]
+..................................................                       [ 49%]
+tests/test_smoke.py .                                                    [ 49%]
+tests/test_table.py ..............................                       [ 52%]
+tests/test_time_travel.py ..............................                 [ 55%]
+tests/test_vacuum.py .......                                             [ 56%]
+tests/unit/test_actions.py ............................................. [ 60%]
+......................................                                   [ 64%]
+tests/unit/test_actions_arrow_safe.py .................                  [ 65%]
+tests/unit/test_actions_defaults.py .........                            [ 66%]
+tests/unit/test_checkpoint_codec.py ...........................          [ 69%]
+tests/unit/test_conflict.py ............................................ [ 73%]
+........................................................................ [ 80%]
+......................                                                   [ 82%]
+tests/unit/test_replay.py .........................                      [ 85%]
+tests/unit/test_s3_store.py ............                                 [ 86%]
+tests/unit/test_schema.py ......                                         [ 86%]
+tests/unit/test_stats.py ............................................... [ 91%]
+........................................................................ [ 98%]
+...............                                                          [100%]
+
+=============== 1027 passed, 42 deselected in 138.58s (0:02:18) ================
+exit=0
+$ make up && make it && make down
+ Container lakehouse-from-scratch-minio-1 Waiting 
+ Container lakehouse-from-scratch-minio-1 Healthy 
+uv run pytest -m "integration and not chaos"
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/Downloads/DE_Projects/lakehouse-from-scratch
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.4.0, platformdirs-4.14.10, hypothesis-6.170.35
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+collected 1069 items / 1033 deselected / 36 selected
+
+tests/chaos/test_concurrent_writers.py .                                 [  2%]
+tests/contract/test_store_contract.py ............................       [ 80%]
+tests/integration/test_minio_checkpoints.py ..                           [ 86%]
+tests/integration/test_minio_conditional_put.py ..                       [ 91%]
+tests/integration/test_minio_pipeline.py ..                              [ 97%]
+tests/integration/test_minio_pruning.py .                                [100%]
+
+================ 36 passed, 1033 deselected in 95.61s (0:01:35) ================
+docker compose down -v
+ Container lakehouse-from-scratch-minio-1 Stopping 
+ Container lakehouse-from-scratch-minio-1 Stopped 
+ Container lakehouse-from-scratch-minio-1 Removing 
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 
+exit=0

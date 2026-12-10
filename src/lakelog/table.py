@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import logging
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
 from typing import overload
@@ -26,7 +28,6 @@ from lakelog.actions import (
     walk,
     wall_ms,
 )
-from lakelog.checkpoint import INTERVAL
 from lakelog.commit import RetryPolicy, Transaction, check_writable, commit, committed_txn
 from lakelog.conflict import Isolation
 from lakelog.errors import CorruptTable, NotFound, SchemaMismatch
@@ -38,15 +39,22 @@ from lakelog.log import (
     latest_listed,
     load_snapshot,
     new_data_path,
+    read_checkpoint,
     read_commit,
     read_commits,
+    read_pointer,
     version_at,
-    warn,
     write_checkpoint,
 )
 from lakelog.replay import Snapshot, replay
 from lakelog.stats import Filter, expression, file_stats, may_match, resolve
 from lakelog.store import ObjectStore
+
+SMALL, TARGET = 16 << 20, 128 << 20  # bytes: compact rewrites files under SMALL into ~TARGET
+HOUR_MS = 3_600_000
+# Compaction picks the oldest files first, so each output holds one stretch of time (05-pipeline section 3).
+COMPACT_ORDER = "meta.dt"
+logger = logging.getLogger("lakelog.maintain")
 
 
 class Table:
@@ -178,15 +186,58 @@ class Table:
         return self._latest
 
     def checkpoint(self) -> Version:
-        snap = self.snapshot()
+        snap = load_snapshot(self.store, self.path)  # cold, never this handle's cache (D-029, L-010)
         check_writable(snap)
-        try:
-            commit_id = read_commit(self.store, self.path, snap.version).info.commit_id
-        except NotFound:  # this handle cached a longer history than the table now holds
-            self._latest = None
-            raise CorruptTable(f"{self.path} has no commit {snap.version}; this handle is stale") from None
-        self._persist(snap, commit_id)
+        if (
+            read_pointer(self.store, self.path) == snap.version
+            and read_checkpoint(self.store, self.path, snap.version) is not None
+        ):
+            return snap.version
+        table_id = replay([(Version(0), read_commit(self.store, self.path, Version(0)))]).metadata.table_id
+        if table_id != snap.metadata.table_id:  # L-011: never publish another table's state under this path
+            raise CorruptTable(
+                f"{self.path} is table {table_id}, but the loaded state is of {snap.metadata.table_id}"
+            )
+        write_checkpoint(
+            self.store, self.path, snap, read_commit(self.store, self.path, snap.version).info.commit_id
+        )
         return snap.version
+
+    def compact(self, small: int = SMALL, target: int = TARGET) -> Version | None:
+        read = self.snapshot()
+        check_writable(read)
+        picked = picks(read, small, target)
+        if len(picked) < 2:
+            return None
+        schema = schema_to_arrow(read.metadata.schema)
+        rows = pa.concat_tables([self._read(p, schema) for p in picked])
+        add = dataclasses.replace(self._write(rows, schema), data_change=False)
+        actions: tuple[Action, ...] = (*(Remove(p, data_change=False) for p in picked), add)
+        return self._commit(Transaction(read, actions, "compact", frozenset(picked)))
+
+    def vacuum(self, retention_ms: int = 168 * HOUR_MS, *, dry_run: bool = False) -> list[tuple[str, str]]:
+        if retention_ms < HOUR_MS:  # a writer's put-to-commit gap and clock skew must fit inside it
+            raise ValueError(f"retention {retention_ms} ms is under the 1 h floor")
+        cutoff = self.clock() - retention_ms
+        # LIST before the load, so a file committed in between is live in the snapshot.
+        listed = self.store.list(f"{self.path}/data/")
+        snap = load_snapshot(self.store, self.path)
+        found: list[tuple[str, str]] = []
+        for o in listed:
+            path = o.key.removeprefix(f"{self.path}/")
+            if path in snap.files:
+                continue
+            removed = snap.tombstones.get(path)
+            reason, stamp = ("orphan", o.mtime_ms) if removed is None else ("tombstoned", removed)
+            if stamp < cutoff:
+                found.append((o.key, reason))
+        if not dry_run:
+            for key, _ in found:
+                self.store.delete(key)
+        counts = {r: sum(1 for _, x in found if x == r) for r in ("tombstoned", "orphan")}
+        record = dict(table=self.path, version=snap.version, cutoff_ms=cutoff, dry_run=dry_run, **counts)
+        logger.info("vacuum %s", counts, extra={"lakelog": record})
+        return found
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
         seen: list[tuple[Version, CommitInfo]] = []
@@ -206,32 +257,7 @@ class Table:
         return version
 
     def _commit(self, txn: Transaction) -> Version | None:
-        version = commit(self.store, self.path, txn, self.clock, self.retry)
-        if version is not None and version % INTERVAL == 0:
-            try:
-                self._checkpoint_at(txn, version)
-            except Exception as e:  # a durable commit must never turn into a raised error
-                warn(self.path, version, "failed", repr(e))
-        return version
-
-    def _checkpoint_at(self, txn: Transaction, version: Version) -> None:
-        assert txn.read is not None
-        base = txn.read
-        if version - base.version > INTERVAL:
-            base = load_snapshot(self.store, self.path, Version(version - 1))
-        snap, winners = catch_up(self.store, self.path, base, limit=version - base.version)
-        if snap.version != version:  # a GET missed a written commit; never point back at an older one
-            raise NotFound(f"caught up to {snap.version}, not {version}")
-        self._persist(snap, winners[-1][1].info.commit_id)
-
-    def _persist(self, snap: Snapshot, commit_id: str) -> None:
-        table_id = load_snapshot(self.store, self.path, Version(0)).metadata.table_id
-        if table_id != snap.metadata.table_id:  # this handle cached the table before it was recreated
-            self._latest = None
-            raise CorruptTable(
-                f"{self.path} is table {table_id}, but this handle's snapshot is of {snap.metadata.table_id}"
-            )
-        write_checkpoint(self.store, self.path, snap, commit_id)
+        return commit(self.store, self.path, txn, self.clock, self.retry)
 
     def _read(self, path: str, schema: pa.Schema) -> pa.Table:
         rows = pq.read_table(pa.BufferReader(self.store.get(data_key(self.path, path))))
@@ -256,6 +282,29 @@ class Table:
         path = new_data_path()
         self.store.put(data_key(self.path, path), parquet)
         return Add(path, len(parquet), file_stats(data, schema))
+
+
+def picks(snap: Snapshot, small: int, target: int) -> list[str]:
+    """Live files under small, oldest COMPACT_ORDER min first, path breaking ties, until they reach target."""
+    try:
+        [term] = resolve([(COMPACT_ORDER, "is_null", None)], snap.metadata.schema)
+    except ValueError:  # a table without the column: path order
+        term = None
+
+    def oldest(add: Add) -> str:
+        try:
+            low = json.loads(add.stats or "")["min"][str(term.id)] if term else ""
+        except (KeyError, RecursionError, TypeError, ValueError):
+            return ""
+        return low if type(low) is str else ""
+
+    picked, total = [], 0
+    for add in sorted((a for a in snap.files.values() if a.size < small), key=lambda a: (oldest(a), a.path)):
+        if total >= target:
+            break
+        picked.append(add.path)
+        total += add.size
+    return picked
 
 
 def _check_names(fields: Iterable[pa.Field]) -> None:

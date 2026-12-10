@@ -1,0 +1,49 @@
+# Neon repros rerun after the fix (lines cut to 300 chars; JSON log lines dropped)
+=== PYTHONPATH=. uv run python repro_b1.py
+B_BEFORE: {'eqiad.mediawiki.recentchange': 1796843334549, 'codfw.mediawiki.recentchange': 1796843336677}
+B_AFTER:  {'eqiad.mediawiki.recentchange': 1796843334549, 'codfw.mediawiki.recentchange': 1796843336677}
+exit 0
+=== PYTHONPATH=. uv run python repro_b2.py
+checkpoint invalid: t/_log/00000000000000000020.checkpoint.parquet: CorruptTable('unreadable checkpoint: ArrowInvalid("Could not open Parquet input source \'<Buffer>\': Parquet file size is 7 bytes, smaller than the minimum file footer (8 bytes)")')
+checkpoint invalid: t/_log/00000000000000000020.checkpoint.parquet: CorruptTable('unreadable checkpoint: ArrowInvalid("Could not open Parquet input source \'<Buffer>\': Parquet file size is 7 bytes, smaller than the minimum file footer (8 bytes)")')
+checkpoint() returned: 20
+valid after checkpoint(): True
+stored bytes: b'PAR1\x15\x04\x15\x10\x15"\x15\xdb\xcc\x88\x9f\x0e<\x15\x02\x15\x00\x12\x00\x00(\xb5/\xfd \x08A\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x15\x00\x15\x18\x15*\x15\x95\xfe\x80\x8e\x0b\x1c\x15.\x15\x10\x15\x06\x15\x06\x1c\x18\x08\x14\x00\x00\x00\x00\x00\x00\x00\x18\x08\x14\x00\x00\x00\x00
+terminate called without an active exception
+exit 134
+=== PYTHONPATH=. uv run python repro_sf1.py
+source_gap: first event 35999999 ms after the cursor
+LAST_EVENT_IDS: [None, '[{"topic":"codfw.mediawiki.recentchange","partition":0,"timestamp":1796843326012}]', '[{"topic":"codfw.mediawiki.recentchange","partition":0,"timestamp":1796843326012}]', '[{"topic":"codfw.mediawiki.recentchange","partition":0,"timestamp":1796843326012}]']
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/neon-m5/repro_sf1.py", line 25, in <module>
+    print("BYPASSED_GAP:", next(it)[1], next(it)[1]["meta"]["id"])
+                                        ^^^^^^^^
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/worktrees/wf_f18e7f1a-4c6-1/jobs/ingest_wikimedia.py", line 223, in events
+    self._check_gap(resumed, found)
+  File "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/worktrees/wf_f18e7f1a-4c6-1/jobs/ingest_wikimedia.py", line 256, in _check_gap
+    raise SourceGap(f"first event {seen - since} ms after the cursor; rerun with --accept-gap")
+jobs.ingest_wikimedia.SourceGap: first event 35999999 ms after the cursor; rerun with --accept-gap
+exit 1
+=== PYTHONPATH=. uv run python repro_sf2.py
+TYPO_EXIT: 2
+check | lakelog    | duckdb     | source     | verdict (version 3)
+C1    | 150/150    | 150        | -          | pass
+C2    | 150/150    | 150/150    | -          | pass
+C3    | NotFound('t2/_log/00000000000000000002.j | -          | -          | FAIL
+C4    | NotFound('t2/_log/00000000000000000002.j | -          | -          | FAIL
+C5    | NotFound('t2/_log/00000000000000000002.j | -          | -          | FAIL
+C6    | off        | -          | -          | pass
+check | lakelog    | duckdb     | source     | verdict (version 1)
+C1    | 0/0        | 0          | -          | pass
+C2    | 0/0        | 0/0        | -          | pass
+C3    | 1          | -          | 1          | pass
+C4    | 0          | -          | 0          | FAIL
+C5    | 0          | -          | 0          | pass
+C6    | off        | -          | -          | pass
+NULL_CURSOR_EXIT: 1
+exit 0
+=== PYTHONPATH=. uv run python repro_nits.py
+NIT1_S3_NAME: 'wikimedia'
+NIT2_DT: 0500-01-01T00:00:00.000Z len: 24 d500 > d2026: False
+NIT3_LENGTH: None
+exit 0

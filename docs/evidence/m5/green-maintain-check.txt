@@ -1,0 +1,22 @@
+$ make check
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+83 files already formatted
+uv run mypy
+tests/test_dq.py:8: error: Cannot find implementation or library stub for module named "jobs.dq"  [import-not-found]
+tests/test_dq.py:8: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+Found 1 error in 1 file (checked 68 source files)
+make: *** [Makefile:16: type] Error 1
+exit=2
+$ uv run pytest -p no:cacheprovider -q --continue-on-collection-errors (default suite; tests/test_dq.py is T52 RED: jobs.dq not built)
+tests/test_dq.py:8: in <module>
+    from jobs.dq import main
+E   ModuleNotFoundError: No module named 'jobs.dq'
+=========================== short test summary info ============================
+ERROR tests/test_dq.py
+1018 passed, 42 deselected, 1 error in 150.96s (0:02:30)
+exit=0
+$ uv run pytest -p no:cacheprovider -q -m equivalence tests/test_checkpoint_equivalence.py
+............                                                             [100%]
+12 passed in 27.42s

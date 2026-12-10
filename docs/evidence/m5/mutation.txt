@@ -1,0 +1,42 @@
+$ mutation: resume uses version instead of version+1
+<             if _commit(table, app_id, version + 1, batch) is None:
+>             if _commit(table, app_id, version, batch) is None:
+$ uv run pytest -p no:cacheprovider -q -x tests/test_ingest.py
+=========================== short test summary info ============================
+FAILED tests/test_ingest.py::test_ingest_commits_one_txn_append_per_batch - a...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 16 passed in 0.50s
+reverted
+
+$ mutation: compaction with data_change=True
+<         add = dataclasses.replace(self._write(rows, schema), data_change=False)
+<         actions: tuple[Action, ...] = (*(Remove(p, data_change=False) for p in picked), add)
+>         add = dataclasses.replace(self._write(rows, schema), data_change=True)
+>         actions: tuple[Action, ...] = (*(Remove(p, data_change=True) for p in picked), add)
+$ uv run pytest -p no:cacheprovider -q -x tests/test_compact.py
+=========================== short test summary info ============================
+FAILED tests/test_compact.py::test_compaction_rewrites_small_files_with_stats
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 0.29s
+reverted
+
+$ mutation: vacuum ignores retention (cutoff = now)
+<         cutoff = self.clock() - retention_ms
+>         cutoff = self.clock() + 1
+$ uv run pytest -p no:cacheprovider -q -x tests/test_vacuum.py
+=========================== short test summary info ============================
+FAILED tests/test_vacuum.py::test_vacuum_ages_tombstones_by_removal_and_orphans_by_mtime
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 0.26s
+reverted
+
+$ mutation: dq C2 counts rows, not distinct ids
+<         ok = len(set(ids)) == total == len(ids) and distinct == total and nulls == 0
+>         ok = total == len(ids) and True and nulls == 0
+$ uv run pytest -p no:cacheprovider -q -x tests/test_dq.py
+=========================== short test summary info ============================
+FAILED tests/test_dq.py::test_dq_fails_on_planted_defects[duplicate-meta-id]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 2 passed in 1.50s
+reverted
+

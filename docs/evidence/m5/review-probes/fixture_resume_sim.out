@@ -1,0 +1,4 @@
+pairs sharing one SSE id: [0, 16, 69, 81, 82, 97, 139, 211, 216, 240, 257, 264, 271]
+rewind 0 ms: cut points that lose events 17/299 [0, 16, 46, 69, 81, 82, 97, 139, 211, 216, 220, 238, 240, 257, 264, 265, 271], events lost 19, mean redelivered 1.0
+rewind 1 ms: cut points that lose events 0/299 [], events lost 0, mean redelivered 1.9
+rewind 1000 ms: cut points that lose events 0/299 [], events lost 0, mean redelivered 50.6

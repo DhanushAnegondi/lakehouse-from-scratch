@@ -48,7 +48,7 @@ def test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_
     store.calls.clear()
     snap = table.snapshot(as_of=as_of)
     assert snap == replay(ten_k[1][: version + 1])
-    assert store.lists() == 0
+    assert store.lists() == 1
     assert len(store.gets()) <= 1 + 15 + 11
 
 
@@ -57,5 +57,5 @@ def test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests(
 ) -> None:
     store = Requests(LocalStore(ten_k[0]))
     assert Table.open(store, "t").snapshot(as_of=TS_7777).version == 7777
-    assert store.lists() == 0
+    assert store.lists() == 1
     assert len(store.gets()) <= 40

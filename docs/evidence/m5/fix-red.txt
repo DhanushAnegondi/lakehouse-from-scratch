@@ -1,0 +1,24 @@
+E   OverflowError: date value out of range
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py:85: OverflowError: date value out of range
+E   OverflowError: date value out of range
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py:85: OverflowError: date value out of range
+E   UnicodeEncodeError: 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/jobs/ingest_wikimedia.py:125: UnicodeEncodeError: 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+E   RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+/usr/lib/python3.12/json/decoder.py:353: RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+E   assert [179684333454...1796843331151] == [179684333115...1796843334549]
+      
+      At index 0 diff: 1796843334549 != 1796843331151
+      Use -v to get more diff
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_ingest.py:477: assert [179684333454...1796843331151] == [179684333115...1796843334549]
+E   Failed: Timeout (>20.0s) from pytest-timeout.
+/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/actions.py:270: Failed: Timeout (>20.0s) from pytest-timeout.
+=========================== short test summary info ============================
+FAILED tests/test_dq.py::test_dq_fails_on_planted_defects[live-file-rewritten-short]
+FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[dt-before-year-1-in-utc]
+FAILED tests/test_ingest.py::test_clean_drops_canaries_and_malformed_events[dt-after-year-9999-in-utc]
+FAILED tests/test_ingest.py::test_clean_hashes_a_user_name_holding_a_lone_surrogate
+FAILED tests/test_ingest.py::test_sse_yields_a_too_deeply_nested_frame_as_an_empty_event
+FAILED tests/test_ingest.py::test_a_crash_after_every_first_commit_never_moves_the_cursor_back
+FAILED tests/test_ingest.py::test_a_twin_stops_on_its_second_skipped_append
+7 failed, 88 passed in 29.92s

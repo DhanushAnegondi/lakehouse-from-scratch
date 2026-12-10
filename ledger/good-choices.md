@@ -37,3 +37,9 @@ Choices that paid off, with the evidence. Newest on top.
 - Three Opus and Fable verify rounds approved M2, and Gemini 4 Neon still found two real should-fix bugs (a partial multi-`Txn` skip and an unbounded `catch_up`). Both were reproduced and are now test-guarded.
 - The fix itself then went through a 3-lens panel (Fable concurrency, ponytail code, ponytail tests). That panel found a duplicate-`app_id` edge case and stale design text, both fixed.
 - Principle: pstack `agent-council`; review diversity beats review count.
+
+## G-008 (2026-12-10) The design reviewer measured the live source instead of trusting the docs
+- Fable ran probes against the real Wikimedia stream. They showed that a resume with Last-Event-ID skips same-millisecond and late events
+  instead of redelivering them, which the source card and the design had both assumed. Fixing that before any code saved an
+  exactly-once bug that unit tests on a fixture could never show.
+- Principle: pstack `principle-attack-the-premise`; uni-de "real engines, real runs".

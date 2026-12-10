@@ -73,7 +73,8 @@ def batch(i: int) -> pa.Table:
 def grown(store: ObjectStore, appends: int, root: str = "t") -> Table:
     table = Table.create(store, root, SCHEMA, clock=Clock(1000))
     for i in range(appends):
-        table.append(batch(i))
+        if table.append(batch(i)) % K == 0:
+            assert table.checkpoint() == i + 1
     return table
 
 

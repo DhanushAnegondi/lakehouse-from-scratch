@@ -1,0 +1,83 @@
+++ mktemp -d
++ T=/tmp/tmp.HpevhsqvUv/wikimedia
++ cd /home/user/Downloads/DE_Projects/lakehouse-from-scratch
++ uv run python -m jobs.ingest_wikimedia --table /tmp/tmp.HpevhsqvUv/wikimedia --source fixture --batch-events 50 --max-batches 2
+{"ts": 1796908454.306, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "create", "outcome": "committed", "version": 0, "read_version": null, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.987}
+{"ts": 1796908454.345, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 1, "read_version": 0, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 8.587}
+{"ts": 1796908454.346, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 1, "version": 1, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 0, "lag_ms": 65121917, "outcome": "committed"}
+{"ts": 1796908454.369, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 2, "read_version": 1, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 10.767}
+{"ts": 1796908454.37, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 2, "version": 2, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 0, "lag_ms": 65120790, "outcome": "committed"}
++ echo exit=0
+exit=0
++ uv run python /tmp/claude-1000/s/kill_ingest.py /tmp/tmp.HpevhsqvUv/wikimedia
++ echo 'killed exit=137'
+killed exit=137
++ ls /tmp/tmp.HpevhsqvUv/wikimedia/data
++ wc -l
+2
++ uv run python -m jobs.ingest_wikimedia --table /tmp/tmp.HpevhsqvUv/wikimedia --source fixture --batch-events 50
+{"ts": 1796908455.117, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 5, "read_version": 4, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 4.942}
+{"ts": 1796908455.118, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 5, "version": 5, "n": 50, "dup": 50, "drop": 0, "rows": 0, "probe_files": 2, "lag_ms": null, "outcome": "committed"}
+{"ts": 1796908455.135, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 6, "read_version": 5, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.977}
+{"ts": 1796908455.135, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 6, "version": 6, "n": 50, "dup": 50, "drop": 0, "rows": 0, "probe_files": 1, "lag_ms": null, "outcome": "committed"}
+{"ts": 1796908455.157, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 7, "read_version": 6, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 3.117}
+{"ts": 1796908455.158, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 7, "version": 7, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 0, "lag_ms": 65120609, "outcome": "committed"}
+{"ts": 1796908455.174, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 8, "read_version": 7, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 2.709}
+{"ts": 1796908455.175, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 8, "version": 8, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 1, "lag_ms": 65119938, "outcome": "committed"}
+{"ts": 1796908455.197, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 9, "read_version": 8, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 9.916}
+{"ts": 1796908455.198, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 9, "version": 9, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 0, "lag_ms": 65119022, "outcome": "committed"}
+{"ts": 1796908455.219, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "append", "outcome": "committed", "version": 10, "read_version": 9, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 8.605}
+{"ts": 1796908455.22, "level": "INFO", "logger": "lakelog.ingest", "msg": "batch committed", "app_id": "wikimedia-recentchange", "batch": 10, "version": 10, "n": 50, "dup": 0, "drop": 0, "rows": 50, "probe_files": 0, "lag_ms": 65118543, "outcome": "committed"}
++ echo 'resume exit=0'
+resume exit=0
++ uv run python -m jobs.maintain --table /tmp/tmp.HpevhsqvUv/wikimedia --retention-hours 1 --dry-run
+{"ts": 1796908455.55, "level": "INFO", "logger": "lakelog.maintain", "msg": "compact done", "step": "compact", "dry_run": true, "outcome": "done", "result": ["data/b7740168c4aa457cb23b4b85a6808be1.parquet", "data/c8527099320342fb86e389aaffc53832.parquet", "data/125eabf0200c4892bc7fa26eec0393f3.parquet", "data/7b3f1cb68fd54b7aac0a3822d0e356ca.parquet", "data/0bdecdb971b847b89472ccf74583264d.parquet", "data/a4d2ff9ba3af44d0a040dbca1a795d40.parquet"]}
+{"ts": 1796908455.55, "level": "INFO", "logger": "lakelog.maintain", "msg": "checkpoint done", "step": "checkpoint", "dry_run": true, "outcome": "done", "result": "skipped: dry run"}
+{"ts": 1796908455.553, "level": "INFO", "logger": "lakelog.maintain", "msg": "vacuum {'tombstoned': 0, 'orphan': 0}", "table": "wikimedia", "version": 10, "cutoff_ms": 1796904855550, "dry_run": true, "tombstoned": 0, "orphan": 0}
+{"ts": 1796908455.553, "level": "INFO", "logger": "lakelog.maintain", "msg": "vacuum done", "step": "vacuum", "dry_run": true, "outcome": "done", "result": [[], []]}
++ echo exit=0
+exit=0
++ uv run python -m jobs.maintain --table /tmp/tmp.HpevhsqvUv/wikimedia --retention-hours 1
+{"ts": 1796908455.9, "level": "INFO", "logger": "lakelog.commit", "msg": "commit committed", "table": "wikimedia", "operation": "compact", "outcome": "committed", "version": 11, "read_version": 10, "attempts": 1, "winners_read": 0, "conflict": null, "backoff_ms": 0.0, "txn": null, "elapsed_ms": 9.955}
+{"ts": 1796908455.901, "level": "INFO", "logger": "lakelog.maintain", "msg": "compact done", "step": "compact", "dry_run": false, "outcome": "done", "result": 11}
+{"ts": 1796908455.92, "level": "INFO", "logger": "lakelog.checkpoint", "msg": "checkpoint written", "table": "wikimedia", "version": 11, "outcome": "written", "bytes": 17764, "files": 1, "elapsed_ms": 16.386}
+{"ts": 1796908455.92, "level": "INFO", "logger": "lakelog.maintain", "msg": "checkpoint done", "step": "checkpoint", "dry_run": false, "outcome": "done", "result": 11}
+{"ts": 1796908455.924, "level": "INFO", "logger": "lakelog.maintain", "msg": "vacuum {'tombstoned': 0, 'orphan': 0}", "table": "wikimedia", "version": 11, "cutoff_ms": 1796904855920, "dry_run": false, "tombstoned": 0, "orphan": 0}
+{"ts": 1796908455.924, "level": "INFO", "logger": "lakelog.maintain", "msg": "vacuum done", "step": "vacuum", "dry_run": false, "outcome": "done", "result": [[], []]}
++ echo exit=0
+exit=0
++ ls /tmp/tmp.HpevhsqvUv/wikimedia/data
++ wc -l
+7
++ ls /tmp/tmp.HpevhsqvUv/wikimedia/_log
++ tail -3
+00000000000000000011.checkpoint.parquet
+00000000000000000011.json
+_last_checkpoint
++ uv run python -m jobs.dq --table /tmp/tmp.HpevhsqvUv/wikimedia --source fixture --max-lag-s 0
+{"ts": 1796908456.421, "level": "INFO", "logger": "lakelog.dq", "msg": "C1 pass", "check": "C1", "lakelog": "300", "duckdb": "300", "source": "300"}
+{"ts": 1796908456.45, "level": "INFO", "logger": "lakelog.dq", "msg": "C2 pass", "check": "C2", "lakelog": "300/300", "duckdb": "300/300", "source": "300"}
+{"ts": 1796908456.45, "level": "INFO", "logger": "lakelog.dq", "msg": "C3 pass", "check": "C3", "lakelog": "10", "duckdb": "-", "source": "10"}
+{"ts": 1796908456.45, "level": "INFO", "logger": "lakelog.dq", "msg": "C4 pass", "check": "C4", "lakelog": "300", "duckdb": "-", "source": "300"}
+{"ts": 1796908456.45, "level": "INFO", "logger": "lakelog.dq", "msg": "C5 pass", "check": "C5", "lakelog": "1", "duckdb": "-", "source": "0"}
+{"ts": 1796908456.451, "level": "INFO", "logger": "lakelog.dq", "msg": "C6 pass", "check": "C6", "lakelog": "off", "duckdb": "-", "source": "-"}
+check | lakelog    | duckdb     | source     | verdict (version 11)
+C1    | 300        | 300        | 300        | pass
+C2    | 300/300    | 300/300    | 300        | pass
+C3    | 10         | -          | 10         | pass
+C4    | 300        | -          | 300        | pass
+C5    | 1          | -          | 0          | pass
+C6    | off        | -          | -          | pass
++ echo 'dq exit=0'
+dq exit=0
+$ vacuum with table clock +2h, retention 1h, then dq
+vacuum deleted 6 ['tombstoned']
+files left: 1
+check | lakelog    | duckdb     | source     | verdict (version 11)
+C1    | 300        | 300        | 300        | pass
+C2    | 300/300    | 300/300    | 300        | pass
+C3    | 10         | -          | 10         | pass
+C4    | 300        | -          | 300        | pass
+C5    | 1          | -          | 0          | pass
+C6    | off        | -          | -          | pass
+dq exit=0

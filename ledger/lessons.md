@@ -65,3 +65,11 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 - Pattern: A fix agent wrote fix-neon-green.txt by hand from what it saw on screen, because the full run had not been saved.
 - Why: Evidence that a person or agent types can drift from what actually ran, and the README cites these files as proof.
 - Check now: Every brief says "pipe with `| tee` or `> file`". The orchestrator regenerates any typed evidence before a merge.
+
+## L-013 (2026-12-10) An oracle's cost grows with the design it checks: re-cost it when the design moves
+- Pattern: O8 did a pinned load at every 10th version. That was cheap while the committer checkpointed every 10 commits. Once maintain
+  became the only checkpointer (D-032), each pinned load replayed a long tail. O8 went quadratic: 44-56 s at 16x150, projected ~90 min at
+  16x500 on MinIO. `make chaos` then hit its 60-minute limit after 1 of 6 tests.
+- Why: The M5 design adapted O8's assertions but not its cost; nobody timed the chaos suite before handing it over.
+- Check now: O8 samples pinned loads on and just past each checkpoint plus 20 evenly spaced versions (4.5 s at 16x150). Every milestone
+  that changes checkpoint or commit cadence profiles one scaled-down chaos run by phase before the full run.

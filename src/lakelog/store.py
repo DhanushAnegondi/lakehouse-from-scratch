@@ -50,10 +50,15 @@ def checked_prefix(prefix: str) -> str:
     return prefix
 
 
+def _wall_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], int] = _wall_ms) -> None:
         self._objects: dict[str, tuple[bytes, int]] = {}
         self._lock = threading.Lock()
+        self.clock = clock
 
     def get(self, key: str) -> bytes:
         with self._lock:
@@ -64,13 +69,13 @@ class MemoryStore:
 
     def put(self, key: str, data: bytes) -> None:
         with self._lock:
-            self._objects[checked(key)] = (data, time.time_ns() // 1_000_000)
+            self._objects[checked(key)] = (data, self.clock())
 
     def put_if_absent(self, key: str, data: bytes) -> None:
         with self._lock:
             if checked(key) in self._objects:
                 raise VersionExists(key)
-            self._objects[key] = (data, time.time_ns() // 1_000_000)
+            self._objects[key] = (data, self.clock())
 
     def list(self, prefix: str) -> list[ObjectInfo]:
         checked_prefix(prefix)
@@ -92,6 +97,13 @@ def _fsync_dir(path: Path) -> None:
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def _written_before(path: Path, before_ms: int) -> bool:
+    try:
+        return path.stat().st_mtime_ns // 1_000_000 < before_ms
+    except FileNotFoundError:  # a live put just published it
+        return False
 
 
 class LocalStore:
@@ -126,6 +138,14 @@ class LocalStore:
     def delete(self, key: str) -> None:
         with contextlib.suppress(FileNotFoundError, IsADirectoryError, NotADirectoryError):
             (self.root / checked(key)).unlink()
+
+    def sweep_temp(self, before_ms: int, dry_run: bool = False) -> tuple[str, ...]:
+        """Delete temp files a crashed put left behind (01-log crash table) last written before before_ms."""
+        old = [p for p in (self.root / TMP).glob("*") if _written_before(p, before_ms)]
+        if not dry_run:
+            for path in old:
+                path.unlink(missing_ok=True)
+        return tuple(p.name for p in old)
 
     def _info(self, key: str) -> ObjectInfo | None:
         try:

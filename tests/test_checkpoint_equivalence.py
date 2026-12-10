@@ -49,6 +49,8 @@ def build(root: Path) -> None:
 
     def wrote() -> None:
         read = table.snapshot()
+        if read.version % 10 == 0 and read.version not in (150, 170):
+            assert table.checkpoint() == read.version
         if read.version == 137:
             assert table.checkpoint() == 137
         if read.version == 149:
@@ -108,7 +110,7 @@ def mismatches(store: ObjectStore, reference: list[Snapshot]) -> list[int]:
     return [n for n, ref in enumerate(reference) if load_snapshot(store, "t", Version(n)) != ref]
 
 
-def test_the_fixture_covers_txns_tombstones_a_re_added_path_and_both_checkpoint_writers(
+def test_the_fixture_covers_txns_tombstones_a_re_added_path_and_off_cadence_checkpoints(
     built: Path, reference: list[Snapshot]
 ) -> None:
     found = checkpointed(LocalStore(built))

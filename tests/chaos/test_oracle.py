@@ -18,7 +18,7 @@ from lakelog.actions import (
 )
 from lakelog.conflict import Isolation
 from lakelog.errors import CorruptTable
-from lakelog.log import checkpoint_key, write_checkpoint
+from lakelog.log import write_checkpoint
 from lakelog.replay import replay
 from lakelog.store import MemoryStore
 from tests.builders import put_commit
@@ -247,12 +247,58 @@ def test_o8_a_checkpoint_at_a_multiple_of_k_missing_an_add_fails() -> None:
 
 def test_o8_a_latest_load_from_a_pointed_checkpoint_missing_an_add_fails() -> None:
     h = twelve_appends_checkpointed_at(11, dropped=1)
-    with pytest.raises(AssertionError, match=r"O8: a cold latest load.*data/f0"):
+    with pytest.raises(AssertionError, match=r"O8: (a cold latest load|load_snapshot\(11\)).*data/f0"):
         verify_checkpoints(h.store, ROOT, h.seen())
 
 
-def test_o8_a_table_with_no_checkpoint_at_a_multiple_of_k_fails() -> None:
-    h = twelve_appends_checkpointed_at(11)
-    h.store.delete(checkpoint_key(ROOT, 10))
-    with pytest.raises(AssertionError, match=r"O8: no valid checkpoint at v10"):
+def test_o8_a_table_with_no_checkpoint_passes() -> None:
+    h = History()
+    for i in range(12):
+        h.commit("append", h.file(f"f{i}", (f"r{i}", 0)))
+    verify_checkpoints(h.store, ROOT, h.seen())
+
+
+def test_o8_a_listed_checkpoint_no_checked_load_reads_missing_an_add_fails() -> None:
+    h = History()
+    for i in range(12):
+        h.commit("append", h.file(f"f{i}", (f"r{i}", 0)))
+    snap = replay(h.seen().log[:8])
+    files = {p: a for p, a in snap.files.items() if p != "data/f0"}
+    write_checkpoint(h.store, ROOT, dataclasses.replace(snap, files=MappingProxyType(files)), "c7")
+    write_checkpoint(h.store, ROOT, replay(h.seen().log[:9]), "c8")
+    write_checkpoint(h.store, ROOT, replay(h.seen().log[:12]), "c11")
+    with pytest.raises(AssertionError, match=r"O8: (checkpoint 7|load_snapshot\(7\)) .*data/f0"):
         verify_checkpoints(h.store, ROOT, h.seen())
+
+
+def compacted(*rows: tuple[str, int]) -> tuple[History, list[Op]]:
+    h = History()
+    fa = h.file("fa", ("a1", 0), ("a2", 1))
+    fb = h.file("fb", ("b1", 1))
+    h.commit("append", fa)
+    h.commit("append", fb)
+    h.commit(
+        "compact",
+        Remove(fa.path, data_change=False),
+        Remove(fb.path, data_change=False),
+        dataclasses.replace(h.file("fab", *rows), data_change=False),
+        read_version=2,
+    )
+    compact = Op("m", "compact", "acked", 3)
+    return h, [append("a", 1, "a1", "a2"), append("b", 2, "b1"), compact]
+
+
+def test_a_compaction_that_keeps_every_row_passes() -> None:
+    h, journal = compacted(("a1", 0), ("a2", 1), ("b1", 1))
+    verify(h.seen(), journal)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [(("a1", 0), ("a2", 1)), (("a1", 0), ("a2", 1), ("b1", 1), ("b1", 1)), (("a1", 0), ("a2", 1), ("zz", 1))],
+    ids=["lost-a-row", "doubled-a-row", "invented-a-row"],
+)
+def test_o5_a_compaction_that_changes_the_rows_fails(rows: tuple[tuple[str, int], ...]) -> None:
+    h, journal = compacted(*rows)
+    with pytest.raises(AssertionError, match="O5"):
+        verify(h.seen(), journal)

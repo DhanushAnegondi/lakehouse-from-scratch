@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint type test check up down it chaos equivalence
+.PHONY: setup fmt lint type test check up down it chaos equivalence ingest maintain dq
 
 setup:
 	uv sync --locked
@@ -34,3 +34,12 @@ chaos:
 
 equivalence:
 	uv run pytest -m equivalence
+
+ingest:
+	uv run python -m jobs.ingest_wikimedia $(ARGS)
+
+maintain:
+	uv run python -m jobs.maintain $(ARGS)
+
+dq:
+	uv run python -m jobs.dq $(ARGS)

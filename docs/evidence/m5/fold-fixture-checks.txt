@@ -1,0 +1,6 @@
+rows 300; distinct _cursor 287; id timestamp == meta.dt + 1 ms: 278 of 300
+fixture span 2026-12-09T19:08:51.011Z .. 2026-12-09T19:08:56.676Z; dt going backward: 26
+L=0 ms: redelivered per cut mean 0.0 max 3
+L=1 ms: redelivered per cut mean 1.1 max 4
+L=1000 ms: redelivered per cut mean 49.0 max 83
+L=5000 ms: redelivered per cut mean 146.5 max 273

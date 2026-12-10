@@ -1,0 +1,8 @@
+$ mutation 3: vacuum ages tombstoned files by mtime_ms
++            reason, stamp = ("orphan", o.mtime_ms) if removed is None else ("tombstoned", o.mtime_ms)
++        counts = {r: sum(1 for _, x in found if x == r) for r in ("tombstoned", "orphan")}
+$ uv run pytest -p no:cacheprovider -q tests/test_vacuum.py
+=========================== short test summary info ============================
+FAILED tests/test_vacuum.py::test_vacuum_ages_tombstones_by_removal_and_orphans_by_mtime
+FAILED tests/test_vacuum.py::test_vacuum_keeps_every_file_visible_inside_retention
+2 failed, 5 passed in 0.70s

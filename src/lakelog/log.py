@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Iterator
 
 from lakelog.actions import Commit, Version, decode_commit, encode_commit
-from lakelog.checkpoint import INTERVAL, decode_checkpoint, encode_checkpoint
+from lakelog.checkpoint import decode_checkpoint, encode_checkpoint
 from lakelog.errors import CorruptTable, NotFound, UnsupportedProtocol
 from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
@@ -14,7 +14,7 @@ from lakelog.store import ObjectStore
 COMMIT_NAME = re.compile(r"[0-9]{20}\.json")
 CHECKPOINT_NAME = re.compile(r"[0-9]{20}\.checkpoint\.parquet")
 POINTER = "_last_checkpoint"
-STALE = 10 * INTERVAL
+STALE = 100
 CUT = 1000
 checkpoint_log = logging.getLogger("lakelog.checkpoint")
 
@@ -138,7 +138,7 @@ def _replay_to(store: ObjectStore, root: str, base: Snapshot | None, top: int) -
     return replay(((v, read_commit(store, root, v)) for v in map(Version, range(start, top + 1))), base)
 
 
-def _pointer(store: ObjectStore, root: str) -> Version | None:
+def read_pointer(store: ObjectStore, root: str) -> Version | None:
     try:
         data = store.get(pointer_key(root))
     except NotFound:
@@ -154,7 +154,7 @@ def _pointer(store: ObjectStore, root: str) -> Version | None:
 
 
 def _latest(store: ObjectStore, root: str) -> Snapshot:
-    pointed = _pointer(store, root)
+    pointed = read_pointer(store, root)
     floor = None if pointed is None else read_checkpoint(store, root, pointed)
     if floor is not None:
         snap, winners = catch_up(store, root, floor, limit=STALE)
@@ -180,23 +180,26 @@ def _latest(store: ObjectStore, root: str) -> Snapshot:
 def _pinned(store: ObjectStore, root: str, version: Version) -> Snapshot:
     if not 0 <= version < 2**63:
         raise NotFound(f"version {version} is outside 0..2**63-1")
+    pointed = read_pointer(store, root)
+    near = pointed if pointed is not None and pointed <= version and version - pointed < STALE else None
+    base = None if near is None else read_checkpoint(store, root, near)
     listing = None
-    base = None
-    if version >= INTERVAL:
-        c1 = Version(version - version % INTERVAL)
-        base = read_checkpoint(store, root, c1)
-        if base is None:
-            listing = _listing(store, root)
-            base = _anchor(store, root, [c for c in listing[1] if c != c1], version, None)
+    if base is None:  # far from the pointer, or its checkpoint is invalid: anchor on the newest listed one
+        listing = _listing(store, root)
+        base = _anchor(store, root, [c for c in listing[1] if c != near], version, None)
     try:
         return _replay_to(store, root, base, version)
     except NotFound:
+        fresh = listing is None
         commits = (listing or _listing(store, root))[0]
-        if not commits or version > max(commits):
+        past = not commits or version > max(commits)
+        if past and fresh:
             raise NotFound(f"version {version} is past the latest listed commit") from None
-    try:  # listed, so it may have landed after our 404; commits are immutable, so a second miss is a hole
+    try:  # it may have landed after our 404 or after an anchor LIST taken before it; commits are immutable
         return _replay_to(store, root, base, version)
     except NotFound:
+        if past:
+            raise NotFound(f"version {version} is past the latest listed commit") from None
         raise CorruptTable(f"a version below {version} is missing from {root}/_log/") from None
 
 
