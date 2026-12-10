@@ -138,6 +138,7 @@ class Table:
 
     def checkpoint(self) -> Version:
         snap = self.snapshot()
+        check_writable(snap)
         write_checkpoint(
             self.store, self.path, snap, read_commit(self.store, self.path, snap.version).info.commit_id
         )
@@ -170,9 +171,6 @@ class Table:
         if version - base.version > INTERVAL:
             base = load_snapshot(self.store, self.path, Version(version - 1))
         snap, winners = catch_up(self.store, self.path, base, limit=version - base.version)
-        if snap.version != version:
-            warn(self.path, version, "failed", f"catch-up reached {snap.version}, not {version}")
-            return
         write_checkpoint(self.store, self.path, snap, winners[-1][1].info.commit_id)
 
     def _read(self, path: str) -> pa.Table:

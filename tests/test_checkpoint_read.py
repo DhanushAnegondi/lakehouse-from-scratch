@@ -49,8 +49,8 @@ def test_a_cold_latest_load_reads_pointer_checkpoint_and_tail_with_no_list(store
 
 @pytest.mark.parametrize(
     ("version", "anchor", "tail"),
-    [(17, 10, range(10, 18)), (20, 20, range(20, 21)), (5, None, range(6))],
-    ids=["below-the-latest-checkpoint", "on-a-checkpoint", "below-the-first-checkpoint"],
+    [(17, 10, range(10, 18)), (20, 20, range(20, 21)), (10, 10, range(10, 11)), (5, None, range(6))],
+    ids=["below-the-latest-checkpoint", "on-a-checkpoint", "on-checkpoint-10", "below-the-first-checkpoint"],
 )
 def test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer(
     store: ObjectStore, version: int, anchor: int | None, tail: range
@@ -96,11 +96,13 @@ DAMAGE: dict[str, Callable[[ObjectStore], None]] = {
         ckpt_key("t", 20), grown(MemoryStore(), 25).store.get(ckpt_key("t", 20))
     ),
     "foreign-timestamp": ckpt20(lambda b: doctor(b, header("timestamp_ms", 1))),
+    "header-version-not-its-key": ckpt20(lambda b: doctor(b, header("version", 30))),
     "reader-two-protocol": ckpt20(lambda b: doctor(b, reader_two)),
     "checkpoint-deleted": lambda s: s.delete(ckpt_key("t", 20)),
     "newer-than-any-commit": newer_than_the_log,
     "pointer-torn": lambda s: s.put(pointer_key("t"), b"{"),
     "pointer-version-true": lambda s: s.put(pointer_key("t"), b'{"version": true}'),
+    "pointer-version-float": lambda s: s.put(pointer_key("t"), b'{"version": 20.0}'),
     "pointer-version-negative": lambda s: s.put(pointer_key("t"), b'{"version": -1}'),
     "pointer-not-an-object": lambda s: s.put(pointer_key("t"), b"[20]"),
     "pointer-to-a-missing-checkpoint": lambda s: s.put(pointer_key("t"), b'{"version":30}'),
@@ -118,6 +120,18 @@ def test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning(
     for version in (20, 23, 25):
         assert load_snapshot(store, "t", Version(version)) == replayed(store, "t", version)
     assert warnings(caplog)
+
+
+def test_a_torn_pointed_checkpoint_is_read_and_warned_about_once(caplog: pytest.LogCaptureFixture) -> None:
+    store = MemoryStore()
+    grown(store, 25)
+    store.put(ckpt_key("t", 20), b"torn")
+    counted = Requests(store)
+    assert load_snapshot(counted, "t") == replayed(store, "t", 25)
+    assert counted.lists() == 1
+    expected = [pointer_key("t"), ckpt_key("t", 20), ckpt_key("t", 10), *logs(*range(10, 27))]
+    assert sorted(counted.gets()) == sorted(expected)
+    assert warnings(caplog) == ["invalid"]
 
 
 def test_a_missing_pointer_re_anchors_from_one_list_without_a_warning(
@@ -204,11 +218,11 @@ def test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_lis
 
 @pytest.mark.parametrize(
     ("damage", "c1_gets"),
-    [(lambda s: s.delete(ckpt_key("t", 20)), 1), (lambda s: s.put(ckpt_key("t", 20), b"torn"), 2)],
+    [(lambda s: s.delete(ckpt_key("t", 20)), 1), (lambda s: s.put(ckpt_key("t", 20), b"torn"), 1)],
     ids=["deleted", "torn-and-listed"],
 )
 def test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one(
-    damage: Callable[[ObjectStore], None], c1_gets: int
+    damage: Callable[[ObjectStore], None], c1_gets: int, caplog: pytest.LogCaptureFixture
 ) -> None:
     store = MemoryStore()
     grown(store, 35)
@@ -218,6 +232,17 @@ def test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_on
     assert counted.lists() == 1
     expected = [ckpt_key("t", 20)] * c1_gets + [ckpt_key("t", 10), *logs(*range(10, 26))]
     assert sorted(counted.gets()) == sorted(expected)
+    assert warnings(caplog) == ["invalid"]
+
+
+def test_a_pinned_load_past_the_latest_with_its_checkpoint_damaged_lists_once() -> None:
+    store = MemoryStore()
+    grown(store, 25)
+    store.delete(ckpt_key("t", 20))
+    counted = Requests(store)
+    with pytest.raises(NotFound):
+        load_snapshot(counted, "t", Version(26))
+    assert counted.lists() == 1
 
 
 def test_a_pinned_load_past_the_latest_is_not_found_and_over_a_hole_is_corrupt(store: ObjectStore) -> None:

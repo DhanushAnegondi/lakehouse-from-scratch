@@ -166,7 +166,8 @@ def _latest(store: ObjectStore, root: str) -> Snapshot:
         raise NotFound(f"no commits under {root}/_log/")
     top = max(commits)
     try:
-        snap = _replay_to(store, root, _anchor(store, root, checkpoints, top, floor), top)
+        base = _anchor(store, root, [c for c in checkpoints if c != pointed], top, floor)
+        snap = _replay_to(store, root, base, top)
     except NotFound as e:
         raise CorruptTable(f"{e} is missing below the listed {top}") from None
     snap, winners = catch_up(store, root, snap, limit=CUT)
@@ -181,10 +182,11 @@ def _pinned(store: ObjectStore, root: str, version: Version) -> Snapshot:
     listing = None
     base = None
     if version >= INTERVAL:
-        base = read_checkpoint(store, root, Version(version - version % INTERVAL))
+        c1 = Version(version - version % INTERVAL)
+        base = read_checkpoint(store, root, c1)
         if base is None:
             listing = _listing(store, root)
-            base = _anchor(store, root, listing[1], version, None)
+            base = _anchor(store, root, [c for c in listing[1] if c != c1], version, None)
     try:
         return _replay_to(store, root, base, version)
     except NotFound:

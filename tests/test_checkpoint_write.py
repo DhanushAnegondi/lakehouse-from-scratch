@@ -8,13 +8,14 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
-from lakelog.actions import Add, Txn, Version
+from lakelog.actions import Add, Protocol, Txn, Version
 from lakelog.commit import RetryPolicy, Transaction, commit
-from lakelog.errors import NotFound
+from lakelog.errors import NotFound, UnsupportedProtocol
 from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.store import LocalStore, MemoryStore
 from lakelog.table import Table
-from tests.builders import Clock, Sleeps, log_key
+from tests.builders import Clock, Sleeps, log_key, put_commit
+from tests.builders import commit as build_commit
 from tests.checkpoints import (
     FailsPut,
     Requests,
@@ -131,6 +132,29 @@ def test_an_explicit_checkpoint_at_a_non_multiple_moves_the_pointer_there() -> N
     assert sorted(counted.gets()) == sorted(
         [pointer_key("t"), ckpt_key("t", 25), log_key("t", 25), log_key("t", 26)]
     )
+
+
+def test_an_uncontended_checkpointing_append_reads_only_its_own_commit() -> None:
+    inner = MemoryStore()
+    table = grown(inner, 29)
+    store = table.store = Requests(inner)
+    assert table.append(batch(29)) == 30
+    claimed = store.calls.index(("put_if_absent", log_key("t", 30)))
+    assert store.calls[claimed + 1 :] == [
+        ("get", log_key("t", 30)),
+        ("put", ckpt_key("t", 30)),
+        ("put", pointer_key("t")),
+    ]
+
+
+def test_an_explicit_checkpoint_refuses_a_table_with_a_newer_writer_version() -> None:
+    store = MemoryStore()
+    grown(store, 12)
+    put_commit(store, "t", 13, build_commit(2000, Protocol(1, 2)))
+    with pytest.raises(UnsupportedProtocol):
+        Table.open(store, "t").checkpoint()
+    assert checkpointed(store) == [10]
+    assert pointer(store) == {"version": 10}
 
 
 def test_an_explicit_checkpoint_raises_when_its_put_fails() -> None:

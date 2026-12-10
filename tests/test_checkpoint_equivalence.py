@@ -12,7 +12,7 @@ import pytest
 from lakelog.actions import Commit, CommitInfo, Metadata, Protocol, Txn, Version, encode_commit
 from lakelog.commit import Transaction, commit
 from lakelog.errors import CorruptTable, UnsupportedProtocol
-from lakelog.log import load_snapshot
+from lakelog.log import load_snapshot, read_checkpoint
 from lakelog.replay import Snapshot
 from lakelog.store import LocalStore, MemoryStore, ObjectStore
 from lakelog.table import Table
@@ -111,6 +111,7 @@ def test_every_version_loads_equal_to_the_replay_of_the_log_up_to_it(
 ) -> None:
     store = LocalStore(built)
     assert mismatches(store, reference) == []
+    assert [c for c in checkpointed(store) if read_checkpoint(store, "t", Version(c)) != reference[c]] == []
     assert load_snapshot(store, "t") == reference[TOP]
     assert Table.open(store, "t").snapshot() == reference[TOP]
 

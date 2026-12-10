@@ -1,0 +1,13 @@
+# M3 fix round 2: GREEN
+
+## make check (ruff check, ruff format --check, mypy, pytest)
+All checks passed!
+66 files already formatted
+Success: no issues found in 51 source files
+================ 666 passed, 39 deselected in 86.64s (0:01:26) =================
+
+## make equivalence
+===================== 10 passed, 695 deselected in 12.69s ======================
+
+## make up && make it && make down
+================ 33 passed, 672 deselected in 94.69s (0:01:34) =================
