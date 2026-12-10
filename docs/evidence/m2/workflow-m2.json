@@ -1,0 +1,1175 @@
+{
+  "summary": "M2 for lakelog: design gate, RED tests, Fable conflict checker, Opus retry and txn, then lens-verify loop",
+  "agentCount": 18,
+  "logs": [
+    "M2 verify round 1: 2 non-nit findings, 3 surviving mutations",
+    "M2 verify round 2: 4 non-nit findings, 4 surviving mutations",
+    "M2 verify round 3: 2 non-nit findings, 3 surviving mutations"
+  ],
+  "result": [
+    {
+      "design": {
+        "summary": "I wrote docs/design/02-concurrency.md (256 lines, status proposed) and committed it as ab88742 on m2-concurrency. Nothing is pushed and ledger/ is untouched. The doc settles all 8 points in the brief:\n(1) New fields, all with defaults: data_change on Add/Remove; CommitInfo.read_version; and on Transaction: read_files, read_predicate (a callable that takes an Add and returns bool) and isolation, with write_serializable as the default. The wire encoder leaves out any field equal to its default, so M1 commits keep identical bytes.\n(2) A 6x6 conflict matrix, each cell citing the Delta exception it mirrors, plus 12 hand-derived T21 cases.\n(3) The commit loop as a state machine (Mermaid diagram and a state table). After losing a version it reads only the new commits (list with start_after, then replay(base=)), checks commit_id for its own write, then runs the Txn skip test and the conflict check, then rebases. A stale Remove becomes a conflict and is never retried.\n(4) Two new public ops: append(data, txn=) with overloads, and delete_where(filter, isolation=). A null-safe keep filter avoids dropping rows where the filter is null. The Table also caches its latest snapshot.\n(5) Txn skip rules and how they combine with retry.\n(6) A model checker with 7 checks (O1-O7), including a check that the final table matches a serial order under write_serializable, plus the plan for which runs go in make check, make it (CI) and make chaos, and the performance arithmetic.\n(7) A crash table and one stdlib logging record per commit.\n(8) Module changes: a new pure conflict.py, no import cycles.\nThe doc ends with ADR-002 (OCC vs a lease object on the store vs an external lock table, costed).\n\nI measured contention with a spike on real LocalStore and MinIO at 16 writers x 50 commits. Two numbers from it went into the doc. On MinIO a single writer does 51 commits/s; 16 writers with jittered backoff get 19 commits/s at 2.1 attempts on average, and the worst writer needed 60 attempts. Without the snapshot cache, the 16x500 run would need about 64M GETs, roughly 7 hours. The 16x500 spike itself had not finished when I wrapped up, so the doc marks those figures as estimates.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/design/02-concurrency.md"
+        ],
+        "evidence": "make check (pre-commit hook and manual): \"242 passed, 30 deselected in 21.84s\"; \"make check....Passed\"; commit ab88742.\nSpike (/tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/occ_spike.py, threads, real stores, the version list was checked to have no gaps):\nlocal W=1 N=200 rate=112/s attempts mean=1.00\ns3 W=1 N=200 rate=51/s attempts mean=1.00 req/commit=list:1.0,put_commit:1.0,put_data:1.0\nlocal W=16 N=50 base=0 rate=20/s attempts mean=9.94 p50=7 p99=45 max=77\nlocal W=16 N=50 base=10ms cap=1000ms rate=110/s attempts mean=2.18 p99=12 max=16\ns3 W=16 N=50 base=0 rate=12/s attempts mean=8.51 p99=43 max=73\ns3 W=16 N=50 base=10ms cap=1000ms rate=19/s attempts mean=2.13 p50=1 p99=31 max=60 req/commit=get:8.9,list:2.1,put_commit:2.1,put_data:1.0\ns3 W=4 N=100 base=2ms cap=100ms rate=32/s attempts mean=2.57 max=22\npyarrow 26.0.1: on table wiki=['a',None,'b'] with e = (wiki=='a'), t.filter((~e)|e.is_null()) -> [None,'b'] and t.filter(~e) drops the null row.\nThe 16x500 spike (LocalStore then MinIO) was still running at handoff. Its output goes to /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/spike_16x500.txt.",
+        "commit": "ab88742",
+        "decisions": [
+          "read_predicate is a callable that takes an Add and returns bool, not a predicate class. M2 delete_where passes `lambda add: True` because there are no stats yet. M4 passes a stats-based may_match with no type change. Rejected: a pyarrow Expression field, which M4 could not inspect.",
+          "Whether a winner was a blind append is worked out from its commit (no Remove, Metadata or Protocol), not stored. CommitInfo gets one new field, read_version, so the model checker can rebuild the write_serializable order from the log alone.",
+          "Encoder rule changes from 'leave out None' to 'leave out any field equal to its default', so M1 commits keep identical bytes and data_change=True costs nothing on the wire.",
+          "Blind appends never conflict on data under serializable either. This knowingly departs from the Databricks sentence in the source card, because a write that read nothing can always be placed after the winners.",
+          "Txn handling on retry: if the rebased snapshot shows txns[app] >= ours, the commit is skipped (append returns None). A same-app winner with a lower version raises ConcurrentTransaction, because two live instances of one job is a bug to surface, not mask.",
+          "Isolation level is chosen only through a keyword on delete_where, the one op it affects. Conflicts are a single Conflict(kind, version, path) exception class rather than six classes. Running out of attempts re-raises VersionExists, so M1 callers that catch it keep working.",
+          "The Table caches its latest snapshot and catches up incrementally. Without this the 16x500 run is infeasible before M3 (about 64M GETs, roughly 7 hours).",
+          "Retry policy: full jitter, base 10 ms, cap 1 s, max_attempts 100, all chosen from the spike (no backoff: 12 commits/s; with backoff: 19 commits/s on MinIO). rng and sleep are injected for tests.",
+          "ADR-002 picks OCC with put-if-absent and rebase. The lease-object and external-lock-table options both still need the conditional PUT for fencing, and both add a liveness hazard. Reverse trigger: T62 shows mean attempts above 3 or p99 above 2 s at the production writer count; then add the lease as an advisory step in front."
+        ],
+        "errors_hit": [
+          "The first spike copied the file map once per winner commit, which inflated CPU cost compared with the design's one copy per catch-up. I fixed it and re-ran.",
+          "`pkill -f occ_spike.py` matched its own bash command line and killed the background job (exit 144). I re-launched the run without pkill.",
+          "Several source-card citations in the draft were paraphrases written as quotes, and two claims about Delta were not in the cards. I reworded them to the cards' text or removed them."
+        ],
+        "open_questions": [
+          "The 16x500 spike numbers were not in when I committed. The doc marks those rows as estimates (about 2-5 min on LocalStore, about 7 min on MinIO). The orchestrator should copy /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/spike_16x500.txt and occ_spike.py into docs/evidence/m2/ and confirm that max_attempts=100 covers the observed maximum (60-77 at 16x50).",
+          "MinIO was left running from `make up`. Run `make down` if it is not needed.",
+          "If M4 picks a filter type other than pyarrow Expression for scan(filter=), delete_where's filter parameter type has to change too, which would be a public API change.",
+          "Commit d48da5c (data_change, read_version, conflict.py check(), table-driven T21 matrix) was observed in a later attempt; it is not from this run. A reviewer should check it against this design."
+        ]
+      },
+      "designReviews": [
+        {
+          "reviewer": "Fable 5.2 concurrency reviewer (M2 design gate, docs/design/02-concurrency.md at ab88742, branch m2-concurrency; doc not edited)",
+          "verdict": "APPROVE WITH CHANGES",
+          "findings": [
+            {
+              "severity": "blocking",
+              "where": "Section 3 CatchUp row and bullet 'A gap in the listed versions: CorruptTable from replay'; section 8 store.py `list(prefix, start_after)` and log.py `catch_up`",
+              "scenario": "A directory LIST taken while writers publish is not a point-in-time view on LocalStore: it can return version k+1 without k, although k was linked first. Prototype /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-design-fable/gap.py (one writer linking 5,000 commits in order into a 3,000-entry _log/, 3 readers): os.listdir (the spike's lister) showed a gap in 564 of 813 lists, and the real LocalStore.list via list_versions in 18 of 25 (e.g. 3034-3036 missing while 3037 was listed). Under the design, every such list makes a healthy writer raise CorruptTable, so the LocalStore threads test and the LocalStore 16x500 run fail. The spike did not notice because its loop is `for v in new` with no contiguity check: it jumps `version` over the unseen commits, so its file map silently drops their Adds. If T22 copies that loop, the cached snapshot loses adds and check() never sees the skipped winners, so a skipped winner that removed a file the loser rewrites lets a stale Remove through to re-validation only. On MinIO I saw 0 gaps in 1,306 lists with one sequential writer (gap_s3.py); that is a small sample, not a guarantee. M1 load_snapshot has the same exposure for a reader concurrent with a writer (base problem, one line).",
+              "fix": "Do not derive the winner set from a LIST. Catch up by probing: GET read.version+1, +2, ... until NotFound, then claim. Request count is the same (one 404 GET replaces one LIST), every store already supports it, and it removes the `start_after` parameter from the ObjectStore protocol and three adapters (section 8, about 10 lines not written). If LIST is kept, use only the contiguous prefix after read.version and treat a later gap as 'not yet visible', never CorruptTable. Add a test with a store double that hides version k from one listing."
+            },
+            {
+              "severity": "blocking",
+              "where": "Section 1 `RetryPolicy(max_attempts=100, base_ms=10, cap_ms=1000)`; section 3 Bounds; section 6 spec done-when row and the unfinished 16x500 spike row",
+              "scenario": "The 16x500 MinIO spike finished during this review (sibling run, /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-design-opus/s3_16x500.txt): 8,000 commits, 458.5 s, 17 commits/s, attempts mean 2.27, p99 41, max 308. With max_attempts=100 at least one writer raises VersionExists, so T22's done-when ('every version once, no lost add') fails on MinIO as designed. LocalStore 16x500 measured max 40 (local_16x500.txt), so only MinIO breaks. The cause is starvation, not load: a writer that just won is already current and claims again after one request, while a loser sleeps up to 1 s, then needs one GET per missed commit (about 6.5 ms each) and is stale again before its PUT. My event model of the section-3 loop (sim.py in the scratch dir) reproduces it: max attempts 197-211 in 20 of 20 runs at 16x500, while p99 stays low. Lowering cap_ms does not help in the model (cap 200: max about 870; cap 20: about 170). Raising max_attempts only hides it: 308 attempts at a mean 0.5 s sleep is about 150 s for one commit.",
+              "fix": "Change the loop so a claim is always made right after a read that found nothing newer: catch up, then re-check (probe GET until NotFound, or re-LIST until empty) before the PUT. In the model (sim_probe.py) this brings the 16x500 max to 21-30 attempts with cap 1 s, at about 21 requests per commit; that is a model result, so re-run the real spike with the changed loop before fixing numbers. Then set max_attempts from the measured 16x500 max with stated headroom, replace the '16 x 500 not finished' row with the measured rows, and commit occ_spike.py and its outputs under docs/evidence/m2/ (the doc cites a script that is not in the repo)."
+            },
+            {
+              "severity": "should-fix",
+              "where": "Section 3 state table, Lost row ('create: re-raise'; 'attempt == max_attempts: re-raise VersionExists'); section 7 row 'Attempts exhausted: each attempt's 412 proved our bytes did not land'",
+              "scenario": "The own-commit check (match commit_id at the lost version) lives only in CatchUp, which is reached after the create and max-attempts exits. (1) Table.create: the PUT of v0 lands, the response is lost, botocore retries and gets 412. M1 returns the version (01-log section 6 step 5, a binding row, applies to every commit); this design raises VersionExists for a table this call created. (2) Same fault on the final attempt of an append: VersionExists is raised although the commit is in the log. A plain append caller retries and the batch lands twice, and the crash table's claim that nothing committed is false for exactly the D-022 A case.",
+              "fix": "On every VersionExists, first GET the lost version and compare commit_id; if ours, Landed. Only then apply the create and max-attempts exits. Correct the crash-table row. Add both cases to the T22 tests with a store double whose put_if_absent stores the bytes and then raises VersionExists."
+            },
+            {
+              "severity": "should-fix",
+              "where": "Section 5 (skip reported as `append` returns None) and section 4 `append(data, txn)`",
+              "scenario": "The skip equates 'same or higher Txn.version' with 'same batch content'. Job j sends batch 4 (events 301-400, cursor c400); the PUT times out with the request still in flight; the job crashes and restarts, reads txns[j]=3, and cuts batch 4 differently (events 301-380, cursor c380, since batches are cut by N events or T seconds). The old PUT lands first; the new call loses, sees txns[j].version=4 and returns None. If the job then continues from its own in-memory cursor c380, events 381-400 are written twice. The design is correct only if the caller resumes from the committed cursor, and nothing in the doc or the return value says so.",
+              "fix": "State the contract in section 5: after a None the job must resume from `snapshot().txns[app].cursor`, not its own cursor. Add it to the T23 done-when (replay with a differently cut batch 4, assert no duplicate ids after resuming from the committed cursor), or return the committed Txn instead of None so the caller cannot ignore it."
+            },
+            {
+              "severity": "should-fix",
+              "where": "Section 6 'Conflict mix: 4 appenders x 100 + 2 deleters x 25, WS and S' and section 7 row 'Conflict raised: caller re-runs the op'",
+              "scenario": "Under Serializable a delete_where conflicts with any blind append that lands between its read and its claim. A delete reads every live file (up to 400 GETs, about 2.6 s on MinIO) while appends land at about 19 per second, so every delete loses its first claim and raises ConcurrentAppend for as long as appenders run. A harness that re-runs on Conflict until success spins until the appenders finish; one that asserts some deletes succeed fails. The doc gives neither the harness policy nor the expected outcome.",
+              "fix": "State the harness rule (bounded re-runs, then record the Conflict in the ack journal as a failed op) and the expected S result (deletes may all fail while appends run; O1-O7 still hold). Say in section 2 that S starves long readers behind blind appends, as the accepted cost."
+            },
+            {
+              "severity": "nit",
+              "where": "Section 1 'Winner is a blind append is derived, not stored' and the R4 WS cell",
+              "scenario": "The WS exemption is sound in M2 only because every Remove-free, Metadata-free commit came from `append`, and because delete_where's rewrite of a file is a subset of it (checked by hand: D read v1; v2 blind Add d; v3 a delete that removes d outright; D commits v4; the order D, v2, v3 gives the same table). A later add-only operation that reads the table (insert-from-select, insert-only merge) would be classified blind and a WS delete would rebase over it without a check.",
+              "fix": "Add one sentence to section 2: any future operation that reads rows must carry a non-None read_predicate and must not be classified blind; store the flag in CommitInfo at that point."
+            },
+            {
+              "severity": "nit",
+              "where": "Section 4 'the Table caches its latest Snapshot'; section 3 Decide step 3",
+              "scenario": "Two threads sharing one Table can store snapshots out of order (v10, then v8). That is harmless only if the cache is a plain reference swap that tolerates going backward, which the doc does not say. Separately, re-validation names the outcome for a non-live Remove but not for an Add whose path is now live (uuid paths make it near impossible, yet the loop needs a defined result).",
+              "fix": "Say the cache is one attribute assignment and that a regression only costs extra GETs. Say that an Add whose path is already live at re-validation raises ValueError, as in Prepare."
+            },
+            {
+              "severity": "nit",
+              "where": "Whole design: checks that found nothing",
+              "scenario": "Conflict matrix: I walked every cell and cases 1-12 by hand for a lost add, a resurrected file, a double delete and a serial order under WS and S, and found no unsound cell. Rebase checks only the new winners each round, which is correct because earlier winners were already cleared. Incremental replay equals full replay on 40,593 split points of 3,000 random logs (rebase_eq.py), provided the winner list is complete (see the first finding). Timestamps stay strictly increasing because a claim at v implies a read of v-1. Txn cases checked: a lost ack with a late-landing PUT, a twin ahead, a twin behind; each ends in exactly one commit or a raised ConcurrentTransaction. Arithmetic in section 6 reproduces: 170k requests, 64M GETs and about 7 hours without the cache, 7 min on MinIO (measured 458.5 s). `data_change`, `read_predicate` and `isolation` are bound by the 01-log M2 row, so I do not count them as over-engineering.",
+              "fix": "None needed."
+            }
+          ],
+          "mutations": [
+            "catch_up accepts a non-contiguous winner list (skips a version one listing or probe did not show): a store double that hides version k once must make the test fail, not pass with a short file map",
+            "own-commit_id check moved after the create and max_attempts exits: a store double whose put_if_absent stores the bytes then raises VersionExists must still return the version for create and for the final attempt",
+            "new commit_id per attempt instead of per commit() call: the own-write test on attempt 2 or later must fail",
+            "check() ignores winner Removes: case 12 (re-validation still raises ConcurrentDeleteDelete, log unchanged)",
+            "re-validation removed while check() ignores Removes: oracle O4 (stale Remove) and O6 (duplicated rows) must fail",
+            "WS cell drops 'winner is not a blind append': case 6 must fail; S cell gains it: case 7 must fail",
+            "data_change=False Adds counted as new data: case 9 WS must fail",
+            "Txn skip test changed from >= to >: case 11 first sub-case and the T23 replay-twice test must fail",
+            "Txn skip test moved after check(): winners v2 Metadata then v3 Txn(j,5) against loser Txn(j,5) must still skip (add this case; no listed case pins the order)",
+            "timestamp not recomputed after a rebase: O1 strict-timestamp replay must fail with a clock that stands still",
+            "read_version written as the rebased version instead of the original: O6 must fail on a WS delete rebased over a blind append whose rows match the filter",
+            "check() run against only the last winner: case 8 variant with the conflicting commit first and a blind append last must fail",
+            "max_attempts exit removed: the test with a store that always raises VersionExists must not hang (injected sleep counts calls)"
+          ]
+        },
+        {
+          "reviewer": "Opus data-reviewer (M2 concurrency design gate, docs/design/02-concurrency.md at ab88742, branch m2-concurrency). Evidence scripts and outputs are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-design-opus/. Nothing in the repo or ledger was edited.",
+          "findings": [
+            {
+              "severity": "blocking",
+              "where": "docs/design/02-concurrency.md:116-117 (Bounds), :112-113 (sleep before catch-up), :190 (16x500 row left empty), :253 (ADR-002 'spike max 77')",
+              "scenario": "I ran the design's own spike (occ_spike.py, full jitter, base 10 ms, cap 1 s) at the spec done-when size, 16 x 500 on MinIO. It took 458.5 s at 17 commits/s, with attempts mean 2.27, p99 41 and max 308. With max_attempts = 100, at least one writer in `make chaos` raises VersionExists, so the done-when run fails as designed. LocalStore 16 x 500 fits (249 s, max 40). The tail comes from a feedback loop, so raising the bound only hides it. The window between LIST and PUT includes a GET for every missed winner. A writer that slept longer misses more winners, so its window is longer and it loses again. An instrumented MinIO run at 16 x 200 measured the loss rate per attempt against the number of winners fetched before the claim: 0.47 for 0-4 winners, 0.97 for 5-9, 0.99 for 10-14 and 1.00 for 15-24 (max 117 attempts). The premise at :112 ('so the snapshot is as fresh as possible when we claim') does not hold on MinIO: freshness is lost during the catch-up GETs, not during the sleep.",
+              "fix": "(a) After catch-up, LIST again and catch up again, with no sleep, until a LIST comes back empty; then claim. This keeps the window at one LIST plus one PUT. Measured (one run, MinIO 16 x 200): loss stays at 0.71-0.89 whatever the number of winners fetched, max 117 -> 45, p99 48 -> 21; the cost is mean 2.87 -> 4.15 and 13 -> 11 commits/s. T22 should treat this as a fork and record both arms. (b) Bound the retries by elapsed time (for example a 120 s deadline) or set max_attempts from the measured 16 x 500 MinIO maximum with headroom, not from the 16 x 50 numbers. (c) Fill in the :190 row with these numbers and correct ADR-002's 'what A gives up' (max 308, not 77). (d) State what the chaos harness does when a writer exhausts its retries: count the op as unacked and retry it, so each writer still makes 500 commits."
+            },
+            {
+              "severity": "blocking",
+              "where": "docs/design/02-concurrency.md:102 (Lost state), :87 (Lost -> Failed edge), :209 (crash table 'Attempts exhausted: nothing committed')",
+              "scenario": "Lost re-raises VersionExists for `create`, and on the final attempt, before CatchUp gets to compare the commit_id. Case: on S3, the final attempt's PUT lands, the response is lost, botocore retries and gets 412. commit() raises VersionExists while our commit is in the log. The caller retries a plain append and the batch lands twice. The same happens with `create`: it raises VersionExists although it created v0. M1's commit() (src/lakelog/commit.py:40-42) checks the commit_id for every version, create included, so this is a regression, and the crash-table claim that a 412 proves our bytes did not land is false. A literal transcription of the state table (loop_lastattempt.py) printed: 'create, lost ack: design raises VersionExists; v0 in log is ours=True' and 'append, final attempt lost ack: design raises VersionExists; log commit_ids=[rival, <ours>]; data/mine live=True'.",
+              "fix": "In Lost, GET the lost version and compare commit_id first, then apply the create and max_attempts exits. That is one GET, and M1 already does it. Fix the :209 row. Add hand case 13: LostAck on `create` and on the final attempt, each returning the version."
+            },
+            {
+              "severity": "should-fix",
+              "where": "docs/design/02-concurrency.md:103 (catch_up), :135 (snapshot cache), :227 (replay(commits, base)), section 6 test plan",
+              "scenario": "Every writer decision (the Txn skip, check(), re-validation) runs on the incremental snapshot `replay(winners, base=read)`, but no test shows that it equals a full replay. O1-O7 compare files only, through scan(). A catch_up that drops base.tombstones or base.txns would pass O1-O6: tombstones are never checked, and a lost txns entry shows up only if a duplicate Txn batch happens to be generated. de-design-principles rule 4 requires an increment-equals-rebuild test.",
+              "fix": "Add a Hypothesis property on the existing T11 machine: for every split k, replay(c[k+1:], base=replay(c[:k+1])) == replay(c), comparing all fields including tombstones, txns and timestamp_ms. Also assert that Table.snapshot() through the cache equals load_snapshot() after concurrent writes."
+            },
+            {
+              "severity": "should-fix",
+              "where": "docs/design/02-concurrency.md:178 (conflict mix, WS and S), :22 and :127 (isolation='serializable')",
+              "scenario": "Under S, the conflict mix starves the deleters. A delete_where reads every live file, up to 400 GETs, which is about 1.3-2.6 s on MinIO at 6.5 ms per request. The 4 appenders commit at roughly 30 commits/s during that time (spike: 32 commits/s at 4 writers). So about 40 blind appends land inside each delete's read window, and under S nearly every delete raises ConcurrentAppend. The doc gives no expected outcome. A harness that re-runs failed deletes would retry forever; one that doesn't would exercise almost nothing under S. This arithmetic is an estimate; I did not run it. No PLAN consumer needs S (ingest, maintenance, occasional deletes).",
+              "fix": "State the expected outcome per isolation level. For example: under S, assert that each delete either commits or raises ConcurrentAppend, and count both; or run the S deleters with the appenders paused. Alternatively keep S only in the unit matrix (cases 7 and 9) and drop it from the chaos runs, which is simpler."
+            },
+            {
+              "severity": "should-fix",
+              "where": "docs/design/02-concurrency.md:174 (Hypothesis on a stepping MemoryStore)",
+              "scenario": "commit() is synchronous, so interleaving the store calls of 3 writers needs threads plus a scheduler that hands control between them. The design does not specify this, and it is the costliest piece of the test plan. A pure model check is cheaper and stronger. I enumerated every interleaving of 2 appends and 2 delete_wheres over 9 x 9 filter pairs (204,120 histories per isolation level, under a minute) using the matrix as written. Result: WS and S both gave 0 non-serializable histories, 0 O6 mismatches and 0 stale removes written. The oracle catches real bugs: with R3 and re-validation both removed it flagged 8,400 histories.",
+              "fix": "Test check() and the decision procedure as a pure exhaustive or Hypothesis model, like matrix_check.py. For commit() itself, use a store wrapper that commits Hypothesis-drawn rival commits just before our put_if_absent, with no threads. Keep the thread runs for the real loop."
+            },
+            {
+              "severity": "nit",
+              "where": "docs/design/02-concurrency.md:38-39 (R3 delete-read, R4 WS 'not a blind append' clause)",
+              "scenario": "With the M2 operations (blind append plus monotone delete_where), two cells are redundant. Removing the delete-read rule gave 0 anomalies in 204,120 histories, even without re-validation. Treating WS non-blind adds as non-conflicting also gave 0. Both cells are conservative and match Delta, so keep them. But a mutation in either cell would survive O1-O7; only cases 5 and 8 catch it.",
+              "fix": "Keep both cells. Pick the chaos-suite mutation from delete-delete plus re-validation, which the oracle catches (8,400 anomalies), and say in the doc that cases 5 and 8 are the only guard for those two cells."
+            },
+            {
+              "severity": "nit",
+              "where": "docs/design/02-concurrency.md:135 vs :193-194",
+              "scenario": "Section 4 says 32M GETs without the cache; section 6 says 64M ('x attempts'). In M2 the rebase is incremental either way, so only the full reload at the start of each call costs sum(v), which is about 8,000^2 / 2 = 32M GETs, or about 3.6 h at 6.5 ms over 16 threads. The conclusion stands either way. Measured GETs per commit with the cache: 11.8 on MinIO and 13.6 on LocalStore, close to the 16-per-commit estimate. LocalStore throughput fell from 110 commits/s (16 x 50) to 32 commits/s (16 x 500) because each LIST is O(directory).",
+              "fix": "Use 32M in both places and note the LocalStore slowdown next to the done-when timing."
+            },
+            {
+              "severity": "nit",
+              "where": "docs/design/02-concurrency.md:23 (commit() -> Version | None), :234-235 (changed M1 tests)",
+              "scenario": "Widening commit()'s return type is not a 'defaulted parameter or field', which is the binding rule in 01-log. Separately, tests/test_commit.py:84 test_commit_on_a_stale_read_raises_version_exists_and_keeps_the_rival will also change meaning in M2 (it will rebase to v2), but the doc lists only the test_table rival test as changed.",
+              "fix": "Record the return-type change as a knowing deviation and list both changed M1 tests."
+            }
+          ],
+          "mutations": [
+            "matrix_check.py exhaustive model (2 appends + 2 delete_where, 9x9 filter pairs, all 2520 begin/commit interleavings -> 204,120 histories per mode): WS revalidate on/off and S revalidate on/off -> 0 non-serializable, 0 O6 mismatch, 0 stale remove written",
+            "Mutant: R3 delete-delete + delete-read removed AND re-validation off (mut_noremove.py ws 0) -> 8,400 non-serializable, 8,400 O6 mismatches, 11,176 histories with a stale remove written (oracle has teeth)",
+            "Mutant: R3 removed, re-validation on (mut_noremove.py ws/s 1) -> 0 anomalies (re-validation alone is the real guard, confirms case 12's role)",
+            "Mutant: delete-read rule only removed, no re-validation (mut_nodelread.py ws 0) -> 0 anomalies (cell is conservative in M2)",
+            "Mutant: WS R4 treats non-blind winners like blind (mut_ws_blind.py ws 1) -> 0 non-serializable; 1 O6 mismatch shown is an oracle-model artifact of the mutant, not a lost row (cell conservative in M2)",
+            "loop_lastattempt.py, literal transcription of section 3 Lost state: create with lost ack -> VersionExists while v0 is ours; final-attempt lost ack -> VersionExists while our Add is live (bug confirmed)",
+            "occ_spike.py LocalStore 16x500 base 10/cap 1000: 248.9 s, 32/s, attempts mean 3.08 p99 18 max 40",
+            "occ_spike.py MinIO 16x500 base 10/cap 1000: 458.5 s, 17/s, attempts mean 2.27 p99 41 max 308 (exceeds max_attempts=100)",
+            "occ_spike_instr.py MinIO 16x200 baseline: max 117, loss rate 0.47 at 0-4 winners fetched vs 0.97-1.00 at >=5 (starvation feedback)",
+            "occ_spike_instr.py MinIO 16x200 relist-until-empty before claim: max 45, p99 21, loss 0.71-0.89 flat, mean 4.15, 11/s"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ],
+      "designFold": {
+        "summary": "I folded both design reviews into /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/design/02-concurrency.md and set its status to \"approved (reviews folded in)\". The doc is now 323 lines, close to the ~320 limit. The commit is f5c69c0 on m2-concurrency, and the pre-commit `make check` passed.\n\nI applied every blocking and should-fix finding. Before fixing any numbers I re-ran the real spike on the changed loop, as the Fable review asked.\n\n- **Catch-up no longer lists.** A writer reads the commits it missed by GET-ing v+1, v+2, ... until it gets NotFound. A directory LIST is not a point-in-time view on LocalStore: I re-ran the reviewer's gap prototype and it showed a gap in 7 of 13 lists. Because of this, `start_after` is dropped from the store protocol, and `load_snapshot` now GETs versions 0..max by number. A NotFound below the highest listed version is reported as `CorruptTable`.\n- **Starvation is fixed.** The claim now comes straight after the GET that found nothing newer. I measured the new loop at 16 x 500:\n  - MinIO: 533.7 s, 15 commits/s, attempts mean 2.84, p99 12, max 26 (the old loop's max was 308).\n  - LocalStore: 121.8 s, 66 commits/s, max 21.\n  - I kept `max_attempts=100`, which is about 4x the measured max, and corrected ADR-002.\n- **Lost ack.** On every VersionExists, the loop first reads the lost version and checks the `commit_id`. Only then does it apply the `create` and last-attempt exits. I fixed the crash-table row and added hand case 13.\n- **Txn skip.** After `append` returns None, the caller must resume from the committed cursor, not its own. This contract is stated, and T23 has a new done-when (b) for it.\n- **Serializable under load.** The chaos harness rule is now written down: up to 3 re-runs on a conflict; a write that runs out of retries is re-run with new row ids. The doc gives the expected result under serializable isolation and adds a quiet phase with appenders stopped. It also states that deletes starving under serializable isolation is an accepted cost.\n- **Test plan.**\n  - Added a property test that an incrementally caught-up snapshot equals a full replay.\n  - Added a check that the cached snapshot equals a fresh load.\n  - The stepping MemoryStore was replaced by a pure decision model plus a store wrapper that injects rival commits, with no threads.\n  - Added store doubles for a LIST that hides a version and for a lost ack.\n- **Nits.** All applied.\n- **Review log.** Section 10 records how each finding was resolved. I found no fix that causes a failure, so there are no recorded disagreements.\n\nThe commit also holds both reviews verbatim and the spike scripts and outputs, all under docs/evidence/m2/.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/design/02-concurrency.md",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/review-design-fable.md",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/review-design-opus.md",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/occ_spike.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/occ_spike_instr.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/s3_16x500_probe.txt",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/local_16x500_probe.txt",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/spike_draft_loop.txt",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/gap.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/gap.txt"
+        ],
+        "evidence": "s3 arm=probe W=16 N=500 base=10.0ms cap=1000.0ms commits=8000 wall=533.7s rate=15/s attempts mean=2.84 p50=2 p99=12 max=26 req/commit=get:14.6,get_404:2.8,put_commit:2.8,put_data:1.0\nexit=0\nlocal arm=probe W=16 N=500 base=10.0ms cap=1000.0ms commits=8000 wall=121.8s rate=66/s attempts mean=2.84 p50=2 p99=12 max=21 req/commit=get:14.1,get_404:2.8,put_commit:2.8,put_data:1.0\nexit=0\nlist: pre=3000 +5000 commits, 13 lists, 7 lists with a gap, wall 6.6s; first (missing, max seen): [([3003, 3005, 3006], 3047), ...]\nlistdir: pre=3000 +5000 commits, 541 lists, 353 lists with a gap, wall 4.4s\n(draft loop, reviewer run) s3 W=16 N=500 ... wall=458.5s rate=17/s attempts mean=2.27 p50=1 p99=41 max=308\npre-commit: ruff check Passed / ruff format Passed / mypy Passed / make check Passed\nf5c69c0 docs(m2): approved concurrency design",
+        "commit": "f5c69c0",
+        "decisions": [
+          "Catch-up method. Options: re-LIST until a LIST comes back empty (Opus) or probe with GETs until NotFound (Fable). Picked probe GETs. It fixes both blocking findings with one change (a LIST can show gaps; the old loop starved writers), it drops start_after from the ObjectStore protocol, and its last NotFound is already the empty re-check Opus asked for. So the T22 fork Opus suggested is not needed; section 10 records this.",
+          "Retry bound. Options: a time deadline or max_attempts set from the 16x500 measurement. Picked max_attempts=100, about 4x the measured new-loop max (26 on MinIO, 21 on LocalStore, one run each). The bound stays deterministic for tests that inject the sleep.",
+          "Txn skip. Options: state a caller contract or return the committed Txn instead of None. Picked the contract plus T23 done-when (b). Our M5 job is the only consumer, and a third return type would spread to every call site.",
+          "Serializable in chaos runs. Options: drop it from chaos, or keep it with a stated harness rule and expected result. Picked keep: up to 3 re-runs, then the op is journaled as failed; deletes may all fail while appends run; then a quiet phase with appenders stopped, in which at least one delete must commit.",
+          "M1 base problem (load_snapshot can see a LIST gap while a writer publishes). Fixed in the design for about one line: GET 0..max(listed) by number, and treat a NotFound below max as a real hole (CorruptTable).",
+          "Commit scope. The task said to commit only the doc and the reviews, but Fable's blocking fix asks for the spike script and its outputs under docs/evidence/m2/. I committed those text files as well (occ_spike.py, occ_spike_instr.py, gap.py, the outputs). ruff skips docs/ and mypy checks only src and tests, so make check is not affected."
+        ],
+        "errors_hit": [
+          "The draft placeholders put the doc at 325 lines, over the ~320 limit. Cause: the measured rows plus the new review-log section. Fix: dropped the 16x50 spike row and merged Opus's fork note into another review-log row. The doc is now 323 lines."
+        ],
+        "open_questions": [
+          "The 16x500 numbers for the new loop come from one run per store. T22 should confirm max attempts stays well under 100 across repeated `make chaos` runs.",
+          "I committed evidence files beyond the doc and the two reviews, as Fable's fix asks. If the orchestrator wants a doc-only commit, those files can be split into a separate commit."
+        ]
+      },
+      "tests": {
+        "summary": "I wrote the M2 tests before the code and captured them RED. Nothing is committed: make check fails as expected, so the tests are left in the working tree on m2-concurrency for the builders. Every failure comes from M2 code that doesn't exist yet. mypy --strict finds 125 errors (47 attr-defined, 70 call-arg, 6 import-not-found, 2 union-attr), all naming missing M2 API. pytest stops at 8 collection errors (no lakelog.conflict, catch_up, RetryPolicy or Conflict). Run past those errors, it gives 18 failed / 242 passed: every new Txn-idempotency, wire-default and rewritten M1 test fails for the right reason, and the 242 passes are the unchanged M1 suite plus one wire test that guards M1's byte format.\n\nWhat I wrote, all in tests/:\n- (a) The conflict matrix as a table-driven test: 6 loser rows x 9 winner columns x 2 isolation levels, 106 cases (R1 has no same-app Txn cell). Plus design cases 1-10, check-order cases and predicate cases.\n- (b) Commit-loop tests with a store double that records claims, injects rivals and loses acks. They cover rebase, named conflicts that are never retried, a stale remove never written even with check() patched out (case 12), bounded attempts, full jitter through injected rng and sleep, a lost ack on attempt 2 and on the last attempt (case 13), one commit_id per call, strictly increasing timestamps with a clock that stands still or goes backward, read_version kept across a rebase, case 11 Txn winners, and the lakelog.commit log record.\n- (c) Txn idempotency on the Table: a batch replayed twice leaves the table unchanged, an unknown outcome then a retry gives one commit, a lost ack then a retry is skipped, two apps stay independent, a zero-row batch still records its Txn, a re-cut batch resumes from the committed cursor, and a twin that commits first makes our rebased append skip.\n- (d) A Hypothesis property: replay on a base equals a full replay at every split, and catch_up from any base equals the full log. Plus unit tests for catch_up and a LIST that lags.\n- (e) A pure oracle checking O1-O7, with 17 self-tests that plant each anomaly and must fail. Default CI runs a 4x25 + 2x5 thread race on MemoryStore and LocalStore, a shared-handle thread race, 4 processes x 10 appends on LocalStore, and a property that injects rival commits (200 examples). The chaos marker covers 16x500 and both conflict mixes on LocalStore and MinIO (MinIO also marked integration). The 8x50 + 2x10 mixed run on MinIO is integration only.\n- (f) delete_where tests: the rewrite rules, a row whose filter is NULL is kept, re-running finds nothing to delete, and end-to-end delete-delete, delete-read, WS rebase over a later append, an S delete conflicting with an append, and metadata conflicts.\n- I rewrote the two M1 tests that design section 8 changes (both now commit at v2 on top of the rival).\n\nTo check the tests themselves, I built a throwaway reference implementation of the design in my scratchpad, not in src/. Against it, mypy is clean and all 475 default tests pass, plus both property tests. That run surfaced bugs in my own test code, which I fixed: a Counter misuse in the oracle and a store double that counted setup commits as claims. All 19 mutants I took from the two design reviews' lists were killed. One finding mattered: with both the delete-delete rule and re-validation removed, the oracle at first missed it, because every harness delete rewrote a kept row and the matrix's ConcurrentAppend rule (R4) hid the stale remove. I changed delete filters to sets of buckets so a delete can drop whole files; the rival property now catches it as O4. The chaos-marked run (16x500 and the mixes on LocalStore and MinIO) against the reference had not finished when I stopped, so it is unverified.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/builders.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_commit.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_table.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_conflict.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_actions_defaults.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_commit_loop.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_idempotent_append.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_catch_up.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_delete_where.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_incremental_replay.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_rival_injection.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/__init__.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/oracle.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/harness.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/test_oracle.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/test_concurrent_writers.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/red.txt"
+        ],
+        "evidence": "docs/evidence/m2/red.txt (real tree, HEAD f5c69c0 plus uncommitted tests/):\n$ make lint -> All checks passed!\n$ make type -> error codes: 47 attr-defined, 70 call-arg, 6 import-not-found, 2 union-attr (125 errors, all missing M2 names, e.g. \"Cannot find implementation or library stub for module named lakelog.conflict\", \"Unexpected keyword argument read_version for CommitInfo\", \"Table has no attribute delete_where\")\n$ uv run pytest -q -> 30 deselected, 8 errors in 0.80s (E ModuleNotFoundError: No module named 'lakelog.conflict'; E ImportError: cannot import name 'catch_up' from 'lakelog.log'; E ImportError: cannot import name 'RetryPolicy' from 'lakelog.commit')\n$ uv run pytest -q -rf --continue-on-collection-errors -> 18 failed, 242 passed, 30 deselected, 8 errors in 25.35s (failures: test_commit.py::test_commit_on_a_stale_read_rebases_onto_the_rival_and_commits_at_v2, test_table.py::test_append_that_loses_the_version_to_a_rival_rebases_and_commits_at_v2, 10 in test_idempotent_append.py with TypeError on txn=, 6 in test_actions_defaults.py)\n$ uv run pytest -m \"chaos or integration\" tests/chaos -q -> 2 errors in 0.51s (No module named 'lakelog.conflict')\n\nThrowaway reference implementation in the scratchpad (checks the test mechanics, not where expectations came from):\nmypy -> Success: no issues found in 40 source files\npytest (default set, excluding the 3 property modules) -> 475 passed, 37 deselected in 8.60s\nproperty: test_incremental_replay + test_rival_injection -> 2 passed in 11.54s\nmutation (19 mutants from the Fable/Opus review lists) -> 19 KILLED, 0 SURVIVED\noracle-only check of mutant \"no delete-delete rule + no re-validation\" -> AssertionError: O4: v4 removes [...], not live in snapshot(v3) (test_rival_injection FAILED, as required)\nThe chaos/MinIO run against the reference had not finished when I stopped: unverified.",
+        "commit": "",
+        "decisions": [
+          "Not committed: the brief says to commit only if make check can still pass. It can't (mypy and pytest are RED by design), so the tests stay in the working tree on m2-concurrency.",
+          "Rewrote the two M1 tests that design section 8 says T22 changes, rather than leaving them for the builders. They are tests/ files, and leaving the old versions would make a correct M2 implementation fail.",
+          "Built a throwaway reference implementation in the scratchpad, never in src/, to type-check and run the tests. Expectations were derived by hand from the matrix first; the reference only caught bugs in the test code (an oracle Counter misuse, a store double counting setup commits as claims, typing). It also let me run mutations.",
+          "Delete filters in the oracle, harness and property are sets of buckets (pc.field('bucket').isin(...)), not one bucket. With one bucket every delete rewrote a kept row, so the matrix's ConcurrentAppend rule (R4) masked stale removes and the oracle could not catch the 'no delete-delete rule + no re-validation' mutant that design section 2 says the chaos run must catch.",
+          "The matrix test adds a Txn('j', 5) to the loser for the 'Txn same app' column (rows R3-R6), because 'as R2' only applies when the loser carries a Txn. It also splits the 'Added files' column into blind add, add inside a rewrite, and a data_change=False add, so the WS/S split and the data_change rule each get their own cell.",
+          "Each harness writer gets its own Table handle; one extra test shares a handle across threads, to cover the cache note in design section 4.",
+          "Skipped the pure decision model (design section 6, Hypothesis 500 examples). The rival-injection property covers the same interleavings through the real commit loop; this is listed as a gap."
+        ],
+        "errors_hit": [
+          "Oracle compared Counter(model), where model maps id -> row dict, so Python's Counter read the rows as counts (TypeError). Fixed: Counter(model.keys()).",
+          "The Claims store double recorded the genesis, v1 and pre-written winners as claims, so claim counts were 4-7 instead of 1-2. Fixed with a seed() method that bypasses recording.",
+          "The first version of the backward-clock test started at 900_000, above every winner's timestamp, so it never went backward relative to the log. Now it starts at 100_003 and pins the final stamp to 100_005.",
+          "A lambda in the delete-conflict hooks returned 'Version | None', which broke the Callable[[], None] type. The hook type is now Callable[[], object].",
+          "Harness deletes always rewrote a kept row, so the oracle missed the stale-remove mutant. Fixed with bucket-set filters; the rival property now catches it (O4)."
+        ],
+        "open_questions": [
+          "How builders must read the API so the tests compile: Conflict(LakelogError) exposes .kind, .version and .path. check() returns a Conflict, it does not raise. The kinds are exactly ConcurrentAppend, ConcurrentDeleteRead, ConcurrentDeleteDelete, MetadataChanged, ProtocolChanged and ConcurrentTransaction. Re-validation conflicts are asserted on kind only.",
+          "check(txn, winners) takes winners as Sequence[tuple[Version, Commit]], the same shape catch_up returns. catch_up(store, root, base) returns (Snapshot, winners); the type of the optional `first` argument is not pinned by any test.",
+          "Transaction takes keyword fields read, actions, operation, read_files, read_predicate and isolation, and must import from both lakelog.conflict and lakelog.commit. The case-12 test monkeypatches both lakelog.conflict.check and lakelog.commit.check (the second with raising=False), so commit() must look check up through one of those two names at call time.",
+          "commit(store, root, txn, clock, retry) takes retry as a 5th argument. RetryPolicy has fields max_attempts, base_ms, cap_ms, rng and sleep, defaults (100, 10, 1000). sleep gets seconds = rng() * min(cap_ms, base_ms * 2**(attempt-1)) / 1000, with exactly one sleep per lost attempt and none after the last. The exhausted test expects exactly max_attempts claims, then VersionExists.",
+          "CommitInfo.read_version is set on every non-create commit, including uncontended ones (equal to read.version), and stays the original read version after a rebase. A data_change value that is not a bool (including null) decodes to CorruptTable.",
+          "Table API used by the tests: Table.append(data, txn=Txn(...)) by keyword; create/open accept retry=; the Table keeps .store and .clock attributes (the rival property uses them). Table.snapshot() after other writers commit must equal load_snapshot() exactly. When a Txn is already in the snapshot, the skip happens before the data put, so no data file is written.",
+          "delete_where commits operation 'delete': a Remove for every file with hits, plus a rewrite Add with data_change=True only when the file has rows to keep. It returns None when nothing matches. A row whose filter result is NULL is kept.",
+          "Log record: logger 'lakelog.commit', one record per commit() call, with extra['lakelog'] keys outcome (committed / skipped / conflict / exhausted), version, read_version, attempts and conflict (the kind, or None).",
+          "load_snapshot must GET versions 0..max(listed) by number: a LIST that hides a middle version once must still give the full snapshot, while a real hole (a GET 404 below the listed max) raises CorruptTable.",
+          "Makefile, which I don't own: `make it` runs `-m integration`, so it would also select the MinIO chaos tests (16x500, about 9 minutes). It should become `-m \"integration and not chaos\"`, with a new `chaos: uv run pytest -m chaos` target (the MinIO chaos tests need `make up`).",
+          "Gap: the pure decision model (Hypothesis 500 examples, exhaustive in chaos) is not written. Unverified: the chaos/MinIO runs against the reference had not finished."
+        ]
+      },
+      "conflict": {
+        "summary": "The pure conflict checker (PLAN T21) is built and tests/unit/test_conflict.py is green: 137 passed, no test edited, nothing committed. No test contradicts the design.\n\nWhat now exists:\n- `/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/conflict.py` (new, no store access): `Isolation`, `Predicate`, `Transaction` (moved here with the defaulted `read_files`, `read_predicate`, `isolation`), `is_blind_append(commit)`, and `check(txn, winners) -> Conflict | None`, which returns rather than raises.\n- `errors.py`: `ConflictKind` (the six kinds) and `Conflict(kind, version=None, path=None)` exposing `.kind`, `.version`, `.path`.\n- `actions.py`: `data_change: bool = True` on `Add` and `Remove`, because the matrix tests construct them. The encoder now leaves out any field equal to its declared default, via one `_flat_json` helper used for flat actions and for `commit_info`.\n- `commit.py`: its `Transaction` class is removed and re-exported from `lakelog.conflict`; the commit loop itself is untouched.\n\nLeft for the next builder (out of this step's scope):\n- `CommitInfo.read_version` is not added. Three tests in tests/unit/test_actions_defaults.py fail only on that; the three `data_change` not-a-bool tests there now pass. Adding the defaulted field should be enough for the wire side, since the encoder already omits defaults.\n- `RetryPolicy`, the commit loop, `catch_up`, the Table API and the Makefile change are untouched, so `make check` is still red: mypy on tests and the loop tests fail by design.\n\nChecks run: ruff check, ruff format --check and mypy are clean on `src`. Seven hand mutations of `check()` each failed at least one conflict test. A wider run (test_log, test_commit, test_table, unit, contract, property) gave 380 passed, 5 failed, 2 collection errors, all on `read_version`, the missing commit loop, or the missing `catch_up`/`RetryPolicy` imports.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/conflict.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/errors.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/actions.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py"
+        ],
+        "evidence": "$ uv run ruff check src && uv run ruff format --check src && uv run mypy src | tail -1 && uv run pytest tests/unit/test_conflict.py -q | tail -2\nAll checks passed!\n9 files already formatted\nSuccess: no issues found in 9 source files\n.................................................................        [100%]\n137 passed in 0.35s\n\nMutations of src/lakelog/conflict.py (each restored afterwards; final re-run 137 passed in 0.32s):\nmutant [s/and is_blind_append(winner)/and True/]: 3 failed, 134 passed in 0.38s\nmutant [s/ and a.data_change//]: 2 failed, 135 passed in 0.33s\nmutant [s/if path in txn.read_files:/if False:/]: 11 failed, 126 passed in 0.51s\nmutant [s/if path in removing:/if False:/]: 5 failed, 132 passed in 0.40s\nmutant [s/removed = sorted(/removed = list(/]: 1 failed, 136 passed in 0.38s\nmutant [s/for add in sorted(added, key=lambda a: a.path)/for add in added/]: 1 failed, 136 passed in 0.36s\nmutant [s/isinstance(a, Remove | Metadata | Protocol)/isinstance(a, Metadata | Protocol)/]: 3 failed, 134 passed in 0.39s\n\n$ uv run pytest -q --continue-on-collection-errors tests/test_log.py tests/test_commit.py tests/test_table.py tests/unit tests/contract tests/property | tail\n(run before a final one-line comment rewording in conflict.py; not re-run after it)\nFAILED tests/test_commit.py::test_commit_on_a_stale_read_rebases_onto_the_rival_and_commits_at_v2\nFAILED tests/test_table.py::test_append_that_loses_the_version_to_a_rival_rebases_and_commits_at_v2\nFAILED tests/unit/test_actions_defaults.py::test_m1_bytes_decode_with_data_change_true_and_no_read_version\nFAILED tests/unit/test_actions_defaults.py::test_non_default_fields_are_written_and_read_back\nFAILED tests/unit/test_actions_defaults.py::test_defaults_are_true_and_none\nERROR tests/property/test_incremental_replay.py\nERROR tests/property/test_rival_injection.py\n5 failed, 380 passed, 28 deselected, 2 errors in 27.37s",
+        "commit": "",
+        "decisions": [
+          "`Conflict.version` and `.path` default to None. Options: require version, or default it. Picked defaulted because design section 3 writes re-validation as `Conflict(\"ConcurrentDeleteDelete\")` and the tests assert it on kind only; the loop builder can still pass both.",
+          "`Conflict.version` is typed `int | None`, not `Version`. Options: import `Version` from actions into errors, or use `int`. Picked `int` because actions.py already imports errors.py and the other way round would be a cycle.",
+          "Wire rule implemented generically: `_flat_json` drops any field equal to its dataclass default. Options: special-case `data_change`, or one rule. Picked one rule because it replaces the old drop-None rule (every None-able field defaults to None), keeps M1 bytes identical, and covers `read_version` when it is added.",
+          "Did not add `CommitInfo.read_version`. Options: add the one-line field now, or leave it. Left it because the brief limits this step to the conflict module and the types it needs, and the checker never reads it.",
+          "WriteSerializable append check skips a winner when `is_blind_append(winner)` is true (no Remove, Metadata or Protocol), derived from the commit rather than stored, as design section 1 says. `data_change=False` adds are never counted; `data_change=False` removes still count.",
+          "All delete-delete paths in a winner are checked before any delete-read path, each in sorted order, per the design's check order and the `delete-delete-before-delete-read` test.",
+          "`check()` does not handle `txn.read is None` (create): design section 2 says create is never retried, so it never reaches the checker."
+        ],
+        "errors_hit": [
+          "Symptom: `python: command not found` in the first edit script, so the actions.py and commit.py edits did not apply and tests failed on `Remove(data_change=...)`. Root cause: no bare `python` on PATH. Fix: reran the edits with `uv run python`, with assertions that each replacement matched exactly once.",
+          "Symptom: mypy arg-type error passing `Unknown` to `_flat_json`. Root cause: `_action_json` accepts `Action | Unknown`, which the old `asdict` call took untyped. Fix: added `Unknown` to the `_flat_json` parameter union.",
+          "Symptom: ruff E501 on a comment in conflict.py and on the `Conflict` message line. Root cause: lines over 110 characters. Fix: shortened the comment and simplified the message to `f\"{kind}: version {version}, path {path}\"`."
+        ],
+        "open_questions": [
+          "Should `CommitInfo.read_version: int | None = None` have been part of this step? It is a one-line defaulted field and would turn the last three tests in tests/unit/test_actions_defaults.py green; I left it for the commit-loop builder.",
+          "`check()` ignores `Unknown` actions in winners. `catch_up` replays the winners first and replay raises CorruptTable on them, so this only matters if the loop ever calls `check()` before replay."
+        ]
+      },
+      "build": {
+        "summary": "M2 (PLAN T20, T22, T23) is built and committed on m2-concurrency as f986156. `make check` and `make it` are green, but the chaos suite is not fully green: 5 passed, 1 failed. The failure is a test premise, not a library bug.\n\n**Results**\n- **`make check`:** 478 passed, 37 deselected. ruff, ruff format and mypy are clean on src and tests. No test was edited.\n- **`make up && make it && make down`:** 31 passed in 32 s.\n- **Chaos (`pytest -m chaos`):** 1543 s total. The oracle checks O1-O7 held in all 6 runs.\n  - LocalStore 16x500: 311 s, 8000/8000 committed, attempts mean 3.97 / p99 13 / max 28.\n  - MinIO 16x500: 1132 s, attempts mean 3.67 / p99 12 / max 20.\n  - Both are under the 100-attempt cap and the test timeouts, but slower than the design spike (122 s and 534 s; mean 2.84 attempts).\n- **The failing chaos test:** `test_conflict_mix_serializable_deletes_commit_in_the_quiet_phase[s3]` fails after `verify()` passed, because no quiet-phase delete acks. It failed in 4 of 4 reproductions: the busy-phase deleters keep running after the appends stop at v400, commit at v401-v403, and between them cover all 4 buckets. The table is then empty, so the quiet-phase deletes have nothing to delete. I left the test alone and am reporting it as a test/design contradiction.\n- **Mutations:** 8 caught, one per new suite plus one chaos run, where a blind rebase is caught by O4 (stale remove). 2 survived (details below).\n\n**What was built**\n- **Commit loop** (`commit.py`): claim the next version; on a lost claim, check whether the lost version is our own commit (also for `create` and the last attempt); jittered backoff; read only the missed commits; Txn skip; conflict check; re-check that every Remove is still live (a stale Remove raises `ConcurrentDeleteDelete` and is never retried); then rebase. `RetryPolicy` defaults to 100 attempts, 10 ms base, 1 s cap. Each `commit()` call writes one `lakelog.commit` log record.\n- **Catch-up** (`log.py`): `catch_up()` reads versions one by one until one is missing, never listing the directory. `load_snapshot` and `history` read versions 0 up to the highest listed one, so a listing that lags no longer raises, and a real hole raises `CorruptTable`. `replay()` can now start from an existing snapshot.\n- **Table** (`table.py`): a cached latest snapshot, `append(data, txn=)` that skips before writing the data file, `delete_where(filter, isolation=)`, and `retry=` on `create`/`open`.\n- **Other:** `CommitInfo.read_version`; a new `make chaos` target, and `make it` now excludes chaos (the MinIO chaos tests carry both markers, so the old target would have run the 16x500 run).\n- **`store.py` is unchanged:** the design dropped `list(start_after=)`.\n\nEvidence is in `/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/` (`green.txt`, `chaos.txt`, `mutation.txt`).",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/commit.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/replay.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/table.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/actions.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/Makefile",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/pyproject.toml",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/green.txt",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/chaos.txt",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/mutation.txt",
+          "committed as-is from earlier agents: src/lakelog/conflict.py, src/lakelog/errors.py, tests/**, docs/evidence/m2/red.txt"
+        ],
+        "evidence": "$ make check\nuv run ruff check .            -> All checks passed!\nuv run ruff format --check .   -> 54 files already formatted\nuv run mypy                    -> Success: no issues found in 40 source files\n===================== 478 passed, 37 deselected in 38.60s ======================\n\n$ make up && make it && make down\ntests/chaos/test_concurrent_writers.py .   (mixed run on MinIO 8x50 + 2x10)\ntests/contract/test_store_contract.py ............................\ntests/integration/test_minio_conditional_put.py ..\n===================== 31 passed, 484 deselected in 31.37s ======================\n\n$ pytest -m chaos tests/chaos   (with a lakelog.commit record aggregator)\n16x500[local]: wall 311.4 s; committed 8000 (25.7/s); attempts mean 3.97 / p99 13 / max 28; oracle verify() O1-O7 held; PASSED\n16x500[s3]:    wall 1132.2 s; committed 8000 (7.1/s); attempts mean 3.67 / p99 12 / max 20; oracle held; PASSED\nWS mix[local]: wall 7.0 s; 400 appends committed, 0 deletes; PASSED\nWS mix[s3]:    wall 39.4 s; 410 committed, conflicts {'ConcurrentDeleteRead': 2, 'ConcurrentDeleteDelete': 5}; PASSED\nS quiet[local]: wall 12.1 s; conflicts {'ConcurrentDeleteDelete': 2}; PASSED\nS quiet[s3]:   wall 40.7 s; conflicts {'ConcurrentAppend': 12, 'ConcurrentDeleteDelete': 1}; FAILED at assert acked(quiet, \"delete\") (after verify passed)\n=========== 1 failed, 5 passed, 21 deselected in 1543.21s (0:25:43) ============\nReproduction: run 0..3 -> \"last acked append v400; acked busy deletes [(401,(1,)),(402,(2,3)),(403,(0,))]; rows left after busy phase 0; quiet acked deletes 0\"\n\nMutations (one per new suite, each reverted):\ntest_commit_loop (re-validation dropped)              -> FAILED test_a_stale_remove_is_never_written_even_when_the_checker_misses_it\ntest_catch_up (load only listed keys, M1)             -> FAILED test_load_snapshot_is_complete_when_a_lagging_list_hides_a_middle_version_once\ntest_incremental_replay (base tombstones forgotten)   -> FAILED TestIncrementalReplay::runTest\ntest_delete_where (keep = ~filter)                    -> FAILED test_a_row_whose_predicate_is_null_is_kept\ntest_idempotent_append (no skip before the data put)  -> FAILED test_replaying_a_batch_twice_leaves_the_table_unchanged\ntest_actions_defaults (encoder writes defaults)       -> FAILED test_fields_at_their_defaults_are_left_out_so_m1_commits_encode_to_the_same_bytes\ntest_rival_injection (commit() rebases blindly)       -> FAILED test_commit_against_injected_rivals_keeps_every_invariant\nchaos WS mix[s3] (commit() rebases blindly)           -> AssertionError: O4: v8 removes ['data/46241d54....parquet'], not live in snapshot(v7)\nSURVIVED: drop all of R3 + re-validation (rival injection; MinIO WS mix x2), masked by R4 ConcurrentAppend\n\n$ git commit (pre-commit hook)\nruff check....Passed  ruff format....Passed  mypy....Passed  make check....Passed\nf986156 feat(m2): optimistic concurrency, conflict checks, rebase retry, idempotent txn writer",
+        "commit": "f986156",
+        "decisions": [
+          "`commit()` keeps the design's order (prepare, then claim straight away). Doing a catch-up before the first claim would break the pinned claim and sleep counts in test_commit_loop.",
+          "In `Table.append`, the snapshot is read before the data PUT. I tried re-reading it after the PUT so the first claim follows a not-found read. On LocalStore 16x150 that cut mean attempts from 3.4-3.5 to 3.1, but throughput fell from 51-56 to 43 commits/s, so I reverted it.",
+          "`create` and `open` do not fill the snapshot cache; the first `snapshot()` call does a full load. Pre-filling it would make `test_history_of_a_log_deleted_after_open` and `test_history_of_a_log_that_snapshot_rejects` miss the NotFound and CorruptTable they expect.",
+          "`history()` now reads versions 0 up to the highest listed one, using the same helper as `load_snapshot`. Otherwise a listing that lags under concurrent writers could falsely raise CorruptTable there too. This is a small change beyond the design table.",
+          "When the re-validation finds a stale Remove, it reports `Conflict(\"ConcurrentDeleteDelete\", new.version, path)`, using the caught-up snapshot's version. It is a backstop, so I did not add code to find which winner removed the file.",
+          "When `append` finds its Txn already committed, it calls `commit()` with only that Txn. `commit()` skips at once (before any claim), returns None and writes the `skipped` log record, so there is one code path for logging skips.",
+          "The skipped log record gets an extra `txn` field (app_id, our version, committed version). Design section 5 asks for 'both versions' to be visible.",
+          "The default `retry: RetryPolicy = RetryPolicy()` matches the design, but ruff's B008 flags it in table.py. I listed `lakelog.commit.RetryPolicy` under `extend-immutable-calls` in pyproject; it is a frozen dataclass.",
+          "Makefile: `make it` now runs `-m \"integration and not chaos\"` and there is a new `make chaos`. The MinIO chaos tests carry both markers, so without this `make it` would also run the roughly 19-minute MinIO 16x500 test."
+        ],
+        "errors_hit": [
+          "mypy: `int ** int` returns Any, which strict mode rejects as the return of `backoff_s`. Fixed by writing the exponential as `base_ms << (attempt - 1)`.",
+          "ruff B008 on the `RetryPolicy()` defaults in table.py. Fixed by declaring the frozen dataclass immutable in the ruff config.",
+          "First version of the catch_up mutation survived because it called LIST twice, and `HidesOnce` only hides v2 on the first call. Rewrote it as the real M1 behaviour (one LIST, read only the listed keys), which then failed the intended test.",
+          "The R3-plus-re-validation mutation survived both the rival-injection test and the chaos runs. R4 masks it: `delete_where` uses an always-true predicate, so a winner that rewrote a file raises ConcurrentAppend. Recorded as a survivor; the blind-rebase mutation is the one that gets caught.",
+          "The first chaos mutation runs executed no tests because my script split `-m chaos` into a flag and a test filter. Rerun with `-mchaos`."
+        ],
+        "open_questions": [
+          "Test/design contradiction, owned by the tester or architect: `test_conflict_mix_serializable_deletes_commit_in_the_quiet_phase[s3]` assumes rows are left for the quiet phase. On MinIO the busy-phase serializable deleters outlive the appenders and empty the table every time (4/4). A possible fix in the test: stop the busy deleters when the appenders stop, or append rows at the start of the quiet phase. I did not edit the test.",
+          "Coverage gap: on LocalStore the WS conflict mix commits no deletes. Both deleters use up their 25 ops on the empty table before the first append lands. The busy phase of the serializable mix likely has the same problem. The harness needs to start the deleters after the first appends.",
+          "Design section 2 says the oracle catches the 'delete-delete plus re-validation' chaos mutation. With these tests it survives, even with all of R3 dropped, because R4 (always-true predicate on a non-blind winner) catches the same histories. Should the design text or the chaos mutation target change?",
+          "The decision-model test from design section 6 (Hypothesis with 500 examples in `make check`, exhaustive in `make chaos`) has no test in tests/, so nothing ran for it.",
+          "Throughput is below the design spike: LocalStore 16x500 at 25.7 commits/s against 66 (the 311 s wall includes the `verify()` pass), and MinIO at 7.1 against 15. Mean attempts are 3.67-3.97 against 2.84. The spike wrote 1 KB raw bytes, while this build writes Parquet and copies the full file map on each catch-up. No thread-aware profiler is installed, so the cause is unprofiled. Worth checking in T24 or T62 against the ADR's reverse trigger (mean attempts above 3).",
+          "MinIO was stopped with `make down` after the runs, and no ledger entries were written, because the orchestrator owns ledger/."
+        ]
+      }
+    },
+    {
+      "round": 1,
+      "verdicts": [
+        {
+          "reviewer": "serializability lens (Claude, independent race harness + own serial-order oracle), round 1, branch m2-concurrency @ f986156",
+          "findings": [],
+          "mutations": [
+            "Oracle teeth check (in-process monkeypatch, src untouched): MUTATE=stale (check() -> None and re-validation check_live disabled), WS deletes + compactors, LocalStore threads seed 3 -> my oracle FAILS: 'v206: stale remove of non-live data/89a1...parquet (O4 double/stale remove)', 'v184: delete invents rows [A2.14#0, ...]' (resurrected rows). CAUGHT.",
+            "MUTATE=nocheck (check() -> None) with 2 serializable deleters, LocalStore threads seed 3 -> FAILS: 'S delete v341 (read v253) skipped row A3.75#1 appended at v318 < v341' (x8+). CAUGHT.",
+            "MUTATE=nocheck with write_serializable deleters + compactors, seed 3 -> PASS (survives). The data shows re-validation alone keeps WS row-filter deletes serializable (rewrites only drop rows), which matches design section 2 ('conservative cells'). This is expected, not a gap: ConcurrentAppend/DeleteRead only matter under S or in future read-then-add ops.",
+            "MUTATE=allblind (is_blind_append -> True) with WS deleters -> PASS (survives), for the same reason. The design already names it a conservative cell guarded only by unit cases 5 and 8.",
+            "Unmutated HEAD, 14 race runs, all PASS under my independent oracle. That oracle parses the raw JSON log itself rather than using lakelog decode or replay. It checks contiguous 0..N, strictly increasing timestamps, unique commit_ids, no stale or double Remove, no re-added path, no duplicated or lost row, and that each acked version holds its own op's commit. It checks that conflict, exhausted and skipped ops appear 0 times and that a Txn batch retried after an unknown-outcome error lands exactly once. It builds a row-level precedence graph from read_version, topo-sorts it, re-simulates the serial order and requires each delete's removed set to equal the serial model's. Serializable deletes must follow log order. Configurations: LocalStore threads (seeds 2, 11, 12, 13, 15 with 16 writers), shared Table handle, LocalStore spawn-processes (seeds 14, 33), MinIO threads (21, 34), MinIO processes (22, 41 with 16 appender processes). Mixed in: WS and S deletes, dc=False compactions through the public commit(), metadata-touch commits, clock skew of +/-1 day, injected GET/PUT latency, lost acks (stored, then VersionExists), stored-then-ConnectionError, and max_attempts of 2 or 3. Totals: 266 exhausted ops, all absent from the log; 81 Txn batches with unknown outcome then skipped, each present exactly once; up to 222 positions where the WS serial order differs from log order; 0 cycles.",
+            "Incremental vs full replay: replay(c[k+1:], base=replay(c[:k+1])) == load_snapshot at 6 splits, plus a one-commit-at-a-time chained replay on every run. The cached shared-handle snapshot == load_snapshot. No divergence.",
+            "MinIO put_if_absent premise: 150 rounds x 32 threads on one key each gave {'ok': 150, '412': 4650}. Exactly one winner per key, and the stored body equals the winner's. 0 bad rounds.",
+            "make check at HEAD: 478 passed, 37 deselected; git status clean afterwards. Scripts and journals are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-serializability-1/ (race.py, race2.py, premise.py, matrix.sh, matrix2.sh, matrix1.txt, matrix2.txt, journal-*.json). Two early race2 FAILs (seeds 31 and 33) came from my harness: a delete with unknown outcome had landed and the first oracle could not map it. After mapping it to its errored op (re-run via 'race2.py reoracle'), both PASS. MinIO is still running, and the race-* and premise-* buckets are left for the orchestrator's make down."
+          ],
+          "verdict": "APPROVE"
+        },
+        {
+          "reviewer": "idempotency lens (crash, lost acknowledgement, replay), round 1, HEAD f986156 on m2-concurrency",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/log.py:69-70 (write_commit), reached through the new public Table.append(data, txn) at src/lakelog/table.py:79-91; root cause src/lakelog/actions.py:107-115 (Txn.__post_init__ checks only version >= 0)",
+              "scenario": "A Txn whose fields have the wrong runtime type gets through the constructor and through encode_commit. The commit lands, but decode_commit then rejects it, so that version belongs to a commit nobody can read. Every later snapshot(), open().snapshot(), catch_up and every rival's Lost-path read_commit raises CorruptTable, and no writer can ever commit on top of it. The table is dead until an operator deletes the file by hand. A mypy --strict-clean caller can do this: the M5-style job stores the parsed Last-Event-ID instead of the string. Script scratchpad/m2-verify-idempotency-1/e5b_any_cursor.py: `state: Any = json.loads(...)`; `table.append(rows, Txn(\"ingest\", state[\"batch\"] + 1, json.loads(last_event_id)))`. `uv run mypy --strict` prints \"Success: no issues found\". Running it prints `lakelog.errors.CorruptTable: undecodable commit: ValueError(\"[{'offset': 6652847045, ...}] is not str | NoneType\")`. e5_untyped_txn.py (MemoryStore) shows the same for Txn(\"job\",1,12345), Txn(\"job\",1.0), Txn(\"job\",True) (bool also passes mypy) and Txn(7,1): in each case `append returned 1; versions [0, 1]; reopen -> CorruptTable`, and the next append on the same handle also raises CorruptTable. This came in with M2: M1 had no public path that took a Txn the caller built.",
+              "fix": "Never write a commit you cannot read back. In write_commit, encode, then `decode_commit(data)` and raise ValueError (a caller bug) before put_if_absent if it fails. That is about 2 lines, costs microseconds, and also covers later actions (M4 stats, M5 cursor). Alternatively, type-check app_id, version and cursor in Txn.__post_init__ with the same _typed rules the decoder uses, rejecting bool and float. Add one test: append with Txn(\"j\", 1, cursor=[...]) raises ValueError and the log still holds only v0."
+            }
+          ],
+          "mutations": [
+            "txn skip `>=` -> `>` in committed_txn: caught (test_case_11_txn_winners[same-version-skips])",
+            "drop the post-rebase _skips(new) in _commit: caught (test_case_11 same-version-skips)",
+            "drop the pre-data-put skip in Table.append: caught (test_replaying_a_batch_twice_leaves_the_table_unchanged)",
+            "own-commit check moved after the create re-raise: caught (test_case_13_create_whose_ack_was_lost_returns_version_zero)",
+            "own-commit check moved after the exhaustion raise: caught (test_case_13_a_lost_ack_on_the_last_attempt_returns_our_version)",
+            "commit_id fresh per attempt instead of per call: caught (test_case_13_create...)",
+            "Txn committed in a separate commit from the Add: caught (chaos test_threads_sharing_one_handle_commit_every_append_once)",
+            "S3Store 412 re-raised raw instead of VersionExists: caught (test_put_if_absent_maps_412_to_version_exists)",
+            "S3Store 409 not retried: caught (test_put_if_absent_retries_a_conditional_request_conflict)",
+            "replay Txn max-wins instead of latest-wins: caught (property test_incremental_replay)",
+            "Refutation attempts that did NOT break M2 (evidence in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-idempotency-1/): e1 lost S3 ack on MinIO, done by having the http_session.send wrapper raise ReadTimeoutError after a 200 on the commit PUT. With botocore retry, 2 PUTs, append returns 1, log [0,1]. Without retry, ReadTimeoutError, then the retried batch returns None and the log is [0,1]. In both cases ids=['a'].",
+            "e3 kill the txn job with os._exit at every store call K=1..34, before and after the call, with a rival injected before every other claim so the Lost/catch-up/rebase path runs, then restart and verify: 68/68 ok on LocalStore and 68/68 ok on MinIO (contiguous log, no duplicate or missing batch, txns[job]==4)",
+            "e4: 2 twin instances each of apps A and B plus 2 plain appenders on MinIO, with 15% of commit-PUT acks dropped. retry and noretry modes, 2 seeds each: 101 contiguous versions, dups=[], missing=[], txns A=25 B=25, no ConcurrentTransaction",
+            "e6 torn conditional PUT on MinIO (Content-Length promised, half the body sent, socket closed): the key stays absent, the next append claims v1. The control with the full body returns 200.",
+            "e7 SIGKILL storm, 60 kills of jobs A, A-twin, B and C, each restarted from snapshot().txns: LocalStore seeds 1 and 2 (121 versions) and MinIO seed 3 (76 versions) all contiguous, no duplicates or missing rows, conflicts=0. Leftover .lakelog-tmp files (3-5) are expected per the crash table and M6.",
+            "Baseline: `uv run pytest` 478 passed, 37 deselected. git status clean on m2-concurrency."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "reviewer": "tests-lens verifier, round 1 (Opus, independent, read-only on shared checkout; HEAD f986156 on m2-concurrency)",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "tests/chaos/test_concurrent_writers.py:24 test_threads_racing_appends_and_deletes_keep_every_invariant (with tests/chaos/harness.py run_deleter/race)",
+              "scenario": "The make-test thread race almost never commits a concurrent delete. All writers start on an empty table at one barrier, so the 2 deleters usually finish their 5 ops before any append lands, and delete_where returns None. I ran the suite's own race shape (appenders=4 x 25, deleters=2 x 5) 10 times per store on unmutated HEAD (script at /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-tests-1/probe_ws_rebase.py plus an inline counter). Output: `local delete outcomes over 10 runs: {'nothing': 100} runs with >=1 committed delete: 0` and `memory ... {'acked': 18, 'nothing': 82} runs with >=1 committed delete: 6`. So the [local] case never exercises a delete on a real filesystem store, and [memory] skips deletes in 4 of 10 runs. chaos.txt already records the same gap for conflict_mix_write_serializable[local] in make chaos, but not for this make-test run. Effect: mutant M23 (read_version follows the rebase, which disables O6's WriteSerializable exemption) passed this test. The MinIO mixed run caught it only when run alone (`O6: scan differs from the serial model: ... extra ['a0-45-1', ...]`); it passed under 4-way load. Today the hand-built unit tests are what catch it.",
+              "fix": "Seed the table before the race, for example one append per bucket in new_table or in race, so deleters always have rows to hit. Or hold the deleters at the barrier until the snapshot version is at least 1. Then assert a lower bound on committed deletes (acked(journal, \"delete\") is non-empty) in the thread test and in both conflict-mix tests, so a race that never deletes fails loudly instead of passing."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/conflict.py:20 Transaction.isolation default (no test pins it)",
+              "scenario": "Mutant M08 changes the default to `isolation: Isolation = \"serializable\"` and survives everything: make test `478 passed`, make it `31 passed`. Every M2 caller passes isolation explicitly (delete_where) or has read_predicate=None (append), so no public path breaks today. A direct commit() caller with a predicate (M4 stats, M5 jobs) would silently get Serializable, against PLAN T21 'WriteSerializable by default'. The public default (delete_where, mutant M09) is caught by exactly one test (test_write_serializable_delete_rebases_over_a_blind_append_and_the_appended_rows_survive).",
+              "fix": "Add one assertion, e.g. `assert Transaction(read=None, actions=(), operation=\"x\").isolation == \"write_serializable\"`. Or build one R4 matrix row in test_conflict.py without passing isolation and expect the WS verdict."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/log.py:59 catch_up `first` argument (rebase request count unpinned)",
+              "scenario": "Mutant M26 replaces `winners = [] if first is None else [(Version(base.version + 1), first)]` with `winners = []`, so every rebase GETs the lost version a second time. It survives make test (`478 passed`) and make it (`31 passed`). It is semantically equivalent because commit files never change, but design §3/§6 counts on one GET per winner, and test_catch_up only asserts that the log is never listed.",
+              "fix": "Optional: count store.get calls in one commit_loop rebase test (one winner means exactly 1 GET for the lost version plus 1 404 probe), or accept this as an equivalent mutant and record it."
+            }
+          ],
+          "mutations": [
+            "Method: git archive HEAD into /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-tests-1/base, one fresh copy per mutant under work/<id>. Each copy ran `pytest` (= make test) and `pytest -m 'integration and not chaos'` (= make it, MinIO up), 4 copies in parallel. Mutation list: mutants.py. All counts: results.txt; logs: out/. The shared checkout was never mutated and git status stays clean.",
+            "M00 baseline (no mutation): test 478 passed; it 31 passed",
+            "M01 drop ProtocolChanged rule: CAUGHT test 15 failed; it 0 failed",
+            "M02 drop MetadataChanged rule: CAUGHT test 18 failed; it 0 failed",
+            "M03 drop ConcurrentTransaction (same app) rule: CAUGHT test 14 failed; it 0 failed",
+            "M04 drop delete-delete rule in check(): CAUGHT test 7 failed; it 0 failed",
+            "M05 drop delete-read rule: CAUGHT test 13 failed; it 0 failed",
+            "M06 drop ConcurrentAppend rule: CAUGHT test 15 failed; it 0 failed",
+            "M07 WS exempts every winner, not only blind appends: CAUGHT test 3 failed (conflict matrix and design case 8 only); it 0 failed",
+            "M08 Transaction default isolation = serializable: SURVIVED test 478 passed; it 31 passed",
+            "M09 delete_where default isolation = serializable: CAUGHT test 1 failed (single guard); it 0 failed",
+            "M10 data_change=False adds count as new data: CAUGHT test 2 failed; it 0 failed",
+            "M11 a delete counts as a blind append: CAUGHT test 3 failed; it 0 failed",
+            "M12 another app's Txn conflicts: CAUGHT test 13 failed; it 0 failed",
+            "M13 check() looks only at the last winner: CAUGHT test 7 failed; it 0 failed",
+            "M14 check() skips the first (lost) winner: CAUGHT test 74 failed; it 0 failed",
+            "M15 drop re-validation after rebase (stale removes retried): CAUGHT test 2 failed; it 0 failed",
+            "M16 skip own-write (commit_id) check: CAUGHT test 5 failed; it 0 failed",
+            "M17 unbounded retry (attempt bound removed): CAUGHT test 3 failed; it 0 failed",
+            "M18 max_attempts off by one (> vs >=): CAUGHT test 3 failed; it 0 failed",
+            "M19 txn skip off by one (> vs >=): CAUGHT test 12 failed; it 0 failed",
+            "M20 no txn skip after rebase: CAUGHT test 5 failed; it 0 failed",
+            "M21 fresh commit_id per attempt: CAUGHT test 1 failed (single guard); it 0 failed",
+            "M22 rebased timestamp uses the original read: CAUGHT test 8 failed; it 0 failed",
+            "M23 read_version follows the rebase: CAUGHT test 2 failed; it 0 failed under 4-way load, but the MinIO mixed run alone fails with O6 'extra [a0-45-1, ...]', so the make it catch is nondeterministic",
+            "M24 create is retried: CAUGHT test 2 failed; it 0 failed",
+            "M25 backoff cap dropped: CAUGHT test 1 failed (single guard); it 0 failed",
+            "M26 catch_up ignores `first` and re-GETs the lost version: SURVIVED test 478 passed; it 31 passed (semantically equivalent: one extra GET)",
+            "M27 incremental rebase: conflict check skips the newest winner: CAUGHT test 11 failed; it 0 failed",
+            "M28 replay on a base drops base txns: CAUGHT test 6 failed; it 0 failed",
+            "M29 replay on a base drops base tombstones: CAUGHT test 4 failed; it 0 failed",
+            "M30 append writes the data file before the txn skip: CAUGHT test 4 failed; it 0 failed",
+            "M31 snapshot cache never catches up: CAUGHT test 31 failed; it 0 failed",
+            "M32 delete-read checked before delete-delete: CAUGHT test 7 failed; it 0 failed",
+            "M33 check() runs before the txn skip after rebase: CAUGHT test 5 failed; it 0 failed",
+            "M34 no txn skip in Prepare: CAUGHT test 10 failed; it 0 failed",
+            "M35 no-op control: SURVIVED as expected (test 478 passed; it 31 passed)",
+            "Tally: 33 real mutants, 31 caught by make test, 2 survive both make test and make it (M08, M26; both are equivalent through the M2 public API). make it on its own catches none of the 33 deterministically."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "fix": {
+        "summary": "I fixed all three findings and added tests for the two survivors that needed them, but nothing is committed yet. The chaos suite had not finished when I was told to report, so the GREEN evidence file, `make down` and the commit \"fix(m2): verify round 1 findings\" have not been done.\n\nFinding 1 (a Txn of the wrong runtime type made the table unreadable): `write_commit` in /home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py now encodes the commit and decodes it back before `put_if_absent`. If the decode fails it raises `ValueError(\"v{version}: refusing a commit no reader can decode: ...\")`, so nothing reaches the log. This covers every action type, not just Txn. The new test sits in tests/test_idempotent_append.py, with 5 cases: cursor as a list, cursor as an int, version 1.0, version True and app_id 7. Each must raise ValueError, the log must still hold only v0, and a correct append on a fresh handle must then commit v1.\n\nFinding 2 (the thread race almost never committed a delete): `race()` in tests/chaos/harness.py now appends one seed row per bucket before the barrier whenever there are deleters. The seed is not in the journal; the oracle builds its model from the log. I added `assert acked(journal, \"delete\")` to the thread race, the WriteSerializable conflict-mix test and the MinIO mixed run. The serializable test already checks this in its quiet phase. Over 10 runs per store, 10 of 10 committed at least one delete (memory: 60 committed; local: 81 committed, against 0 before the fix). Mutant M23 now makes the thread race fail with an O6 error in about 9 of 10 runs, always in the [local] case.\n\nM08 (default isolation): the new test `test_a_transaction_that_names_no_isolation_is_write_serializable` in tests/unit/test_conflict.py fails with the mutant applied (ConcurrentAppend). M26 (catch_up re-reads the lost version): the new test `test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest` in tests/test_catch_up.py fails with the mutant applied, because it records an extra GET of v2. M35 is the no-op control and is meant to survive, so it needs nothing.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_idempotent_append.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_catch_up.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_conflict.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/harness.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/test_concurrent_writers.py",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/fix-round1-red.txt"
+        ],
+        "evidence": "RED (docs/evidence/m2/fix-round1-red.txt):\n7 failed, 160 passed in 3.09s\nE       Failed: DID NOT RAISE ValueError   (5 Txn cases)\nE       AssertionError: assert []           (thread race [memory] and [local]: no committed delete)\nMutant M08 -> FAILED test_a_transaction_that_names_no_isolation_is_write_serializable (Conflict('ConcurrentAppend: version 2, path data/d'))\nMutant M26 -> FAILED test_catch_up_uses_the_lost_version_..._gets_only_the_rest (At index 0 diff: '..02.json' != '..03.json')\n\nGREEN:\nmake check: ===================== 485 passed, 37 deselected in 34.49s ======================\nmake up && make it: ===================== 31 passed, 491 deselected in 46.51s ======================\nSeeded race, 10 runs per store: memory delete outcomes {'acked': 60, 'nothing': 36, 'conflict': 4} runs with >=1 committed delete: 10; local {'acked': 81, 'nothing': 13, 'conflict': 6} runs with >=1 committed delete: 10\nM23 against the thread race, 10 runs: 9 FAILED [local] (e.g. \"O6: scan differs from the serial model: missing [], extra ['a0-15-1', ...]\")\nmake chaos: still running in the background when I reported; output goes to /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/fix-r1/chaos.txt (no result yet)",
+        "commit": "",
+        "decisions": [
+          "Finding 1: I chose the decode-back check in write_commit over type checks in Txn.__post_init__. It covers every action, including the M4 stats and M5 cursor ones still to come, and costs about 4 lines. The trade-off is that the parquet data file is already written when the commit is refused, so it is left orphaned, the same as after any other failed commit (vacuum removes it).",
+          "Finding 2: I seed the table inside race(), outside the journal, and only when there are deleters, so the 16x500 test keeps its exact version count. The append-count assertions stay valid because seeds are not journaled, and the oracle builds its model from the log. I did not add the 'hold deleters until v>=1' wait; seeding alone gave 10 of 10 runs with a committed delete.",
+          "M08 and M26: each has a small, focused unit test, with RED shown by applying the mutant. M35 is the no-op control and was left alone."
+        ],
+        "errors_hit": [
+          "My first insert of the M08 test went between the existing @pytest.mark.parametrize decorator and its function, so the new test took that decorator. I moved the decorator back by hand.",
+          "ruff failed with a line over the length limit in the new parametrized test signature. I wrapped the parameter list.",
+          "mypy failed with 'MemoryStore has no attribute keys' because fill() returns MemoryStore. I now build the Gets store first and then call fill(store)."
+        ],
+        "open_questions": [
+          "Still to do: confirm `make chaos` passes (background task bg75cp09l), write docs/evidence/m2/fix-round1-green.txt, run `make down`, and commit \"fix(m2): verify round 1 findings\" with the findings in the body. None of this happened because I had to report before the chaos run finished.",
+          "MinIO was already running before `make up`, so `make down` will also stop a container another agent may be using.",
+          "M23 is caught by the thread race in [local] only, in 9 of 10 runs; [memory] never caught it. Per the round-1 results the unit tests already catch M23 every time (2 failed), so the race is an extra net rather than the guarantee."
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "verdicts": [
+        {
+          "reviewer": "serializability-2 (Opus 5.5, independent; HEAD f986156 on m2-concurrency exported read-only via `git archive HEAD` to /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-serializability-2/head and run with PYTHONPATH pointing at it, so the uncommitted working-tree edits were not under test. Harness: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-serializability-2/race.py, which has its own raw-JSON log fold and a per-row serial-order oracle. A row from an append at version va must be absent exactly when some committed delete whose filter matches it has read_version >= va. Under S, a committed delete may not follow a matching append that came after its read. The harness also checks: contiguous versions, unique commit_ids, strictly increasing timestamps, no stale Remove, no Add of a live path, every acked op at its version exactly once, failed ops absent, deleted files live at the delete's read_version, increment equal to rebuild at sampled splits and per worker cache equal to load_snapshot, twin Txn jobs exactly once, and the library's scan equal to the oracle's fold. git status was unchanged from the start, and MinIO was left running.)",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/log.py write_commit / src/lakelog/actions.py decode_commit (HEAD f986156): already found in round 1; the fix is in the working tree but not committed",
+              "scenario": "`t.append(pa.table({'id':['x']}), Txn('job', 1, 12345))` returns 1 at HEAD. Then `Table.open(s,'t').append(...)` raises `CorruptTable undecodable commit: ValueError('12345 is not str | NoneType')`. Every writer and reader is stuck from then on, which is a liveness failure (script brick.py). The same script run against the working tree raises `ValueError: v1: refusing a commit no reader can decode` and leaves the table writable.",
+              "fix": "Commit the round-1 fix that is already in the working tree (decode-before-put in write_commit) together with its tests. Nothing new is needed from this lens."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/commit.py committed_txn / _skips (lines 41-45, 83-88)",
+              "scenario": "Script multitxn.py: through the public `commit()`, with read.txns={'a':5}, call `Transaction(read, (Add('data/new.parquet',1), Txn('a',5), Txn('b',1)), 'append')`. It prints `commit returned None | txns: {'a': Txn(a,5)} | data/new.parquet live: False`. App b's batch and the Add are silently dropped, yet the caller is told the batch is already in. The design allows one Txn per app, not one per commit. Table.append passes only one Txn, so no current Table path reaches this.",
+              "fix": "Choose one: in Prepare, reject a Transaction with more than one Txn (ValueError, the caller's bug); or skip only when every Txn in the commit is already done (`all(...)`), and raise ConcurrentTransaction for a mixed result."
+            }
+          ],
+          "mutations": [
+            "Oracle sanity mutant mut-b: under S, ConcurrentAppend never fires (`if True:` replaces the WS/blind guard in conflict.check). KILLED, e.g. `S delete v183 (rv 105) committed after matching append v141 row a0-18-1`.",
+            "Oracle sanity mutant mut-c: the skip test becomes `done.version >= ours.version - 1`. KILLED in a twin-job run (`twin job1 batch 23: every instance returned skip/None yet batch not in log`).",
+            "Oracle sanity mutant mut-d: winner-remove checks dropped, re-validation dropped and ConcurrentAppend disabled. KILLED (`O4 stale remove data/... at v187`).",
+            "Test-strength note, not a finding: mut-a (winner-remove checks and check_live re-validation removed, ConcurrentAppend kept) SURVIVED a 6x30 + 3x10 delayed MemoryStore run. Every racing winner delete also carried rewrite Adds, so ConcurrentAppend (predicate always true) masked the gap. The design names delete-delete plus re-validation as the chaos mutation the oracle catches; that holds only when a winner delete removes whole files with no rewrite Add. The project's chaos suite catches it only if its schedules produce that shape.",
+            "HEAD runs, all `OK: no violations`, oracle checks as described above. MemoryStore threads with delay: WS seeds 1-3 (twins 2) and S seeds 11-12. A lost-ack store double (put lands, then VersionExists 25% of the time): seeds 51, 52 and 54 (S, one Table shared by all threads). 16 alternating WS/S seeds 60-75 with 6 deleters, lost-ack on; the WS exemption path was exercised (ws_exempt=6 at seed 60).",
+            "HEAD runs on LocalStore: threads with delay and ±50 s clock skew (seeds 21, 22, 53 shared Table) and spawned processes (seed 31 WS with skew, seed 32 S). Versions 252-412, conflicts ConcurrentDeleteDelete, ConcurrentDeleteRead and ConcurrentAppend, all OK.",
+            "HEAD runs on MinIO: processes WS with skew (seed 41, 307 versions), threads S (seed 42, 394 versions), and 14 appender + 4 deleter processes with lost-ack and skew (seed 81, 309 versions, ws_exempt=59). All OK. Increment equal to rebuild held in every worker in every run.",
+            "SIGKILL test (kill.py, LocalStore, 24 processes, 36 random SIGKILLs): versions 0..914 contiguous, 913 acked appends each present once, no duplicate rows, and the table is still writable (next append -> 915). One unacked commit landed, which is the at-least-once behaviour the design accepts. Two .lakelog-tmp leftovers remain, which is M6 sweep scope."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "reviewer": "idempotency (crash and exactly-once), round 2, HEAD f986156 on m2-concurrency. I tested a clean `git archive HEAD` export at /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-idempotency-2/head; scripts and outputs are in .../m2-verify-idempotency-2/exp/. HEAD has not moved since round 1. The round-1 fixes are uncommitted in the working tree (log.py plus 5 test files, not mine). I left the repo untouched and MinIO running. Attacks that failed to break M2: (1) Real botocore lost acks on MinIO, using a needs-retry hook that drops the 200 so botocore resends and gets a 412, on create v0, Txn append v1, plain append v2, and on a commit rebased after a rival took v1. Every case returned the right version with one commit in the log, and replaying the batch returned None (e3_lost_ack_minio.py, e3b_lost_ack_rival.py). (2) A Crash(BaseException) raised before and after each store call: data put, put_if_absent landing, catch-up GETs, and mid-retry with 0, 1 or 3 injected rivals. After each crash a fresh handle resumed from txns[app].cursor and re-cut its batches at a different size. 376 crash points on MemoryStore and LocalStore were all exactly-once, with a contiguous, readable log (e2_crash_points.py). (3) SIGKILL chaos in separate processes: apps A (two twin instances), B and C, each resuming from the committed cursor, with random batch sizes including 0. LocalStore: 1363 versions, 19 kills. MinIO: 1292 versions, 115 kills. Both had 4500 rows, 0 duplicates, ids per app exactly 0..cursor-1 and log 0..N contiguous (e1_local.txt, e1_minio.txt). A variant with a delete_where process looping on C-*0/5 rows ended with C exactly equal to the non-multiples of 5: nothing resurrected or duplicated (e1d_kill_chaos_deletes.py). (4) Four mutations, all caught by `make test`: Ma (new commit_id per attempt), Md (skip test changed from >= to ==), Me (pre-put skip in Table.append removed), Mf (skip after rebase removed).",
+          "findings": [
+            {
+              "severity": "blocking",
+              "where": "src/lakelog/log.py:write_commit and src/lakelog/table.py:append at HEAD f986156 (the round-1 finding; its fix is only in the uncommitted working tree)",
+              "scenario": "At HEAD: `t = Table.create(MemoryStore(), 't', schema); t.append(pa.table({'id':['a']}), Txn('j', 1, 12345))` returns 1. After that, `Table.open(s,'t').scan()` and another app's `append(..., Txn('k',1,'1'))` both raise `CorruptTable undecodable commit: ValueError('12345 is not str | NoneType')`. One bad Txn makes the table unreadable and stops every writer. With the working-tree log.py the same append raises `ValueError v1: refusing a commit no reader can decode`, the scan returns 0 rows and app k commits at v1 (exp/e4_bad_txn.py, run against both trees).",
+              "fix": "Commit the working-tree change (decode-check in write_commit) and its tests. Nothing beyond that is needed for this lens: write_commit covers create, append and delete, and it also catches a float `clock`."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/store.py LocalStore._write / list (already in M1, one line)",
+              "scenario": "After the SIGKILL chaos runs, 4, 8 and 10 temp files were left in <store>/.lakelog-tmp/. `list()` hides TMP, so an M6 vacuum that walks the table prefix will never reclaim them. This is garbage only, not a correctness problem.",
+              "fix": "Record it for M6: vacuum (or LocalStore open) should sweep .lakelog-tmp entries older than the retention window."
+            }
+          ],
+          "mutations": [
+            "Ma commit.py: commit_id regenerated per attempt inside the loop -> KILLED by test_every_attempt_of_one_commit_call_carries_the_same_commit_id",
+            "Md commit.py committed_txn: `done.version >= ours.version` -> `==` -> KILLED by test_case_11_txn_winners[newer-version-skips]",
+            "Me table.py append: pre-put Txn skip removed -> KILLED by test_replaying_a_batch_twice_leaves_the_table_unchanged",
+            "Mf commit.py _commit: _skips() after catch_up removed -> KILLED by test_case_11_txn_winners[same-version-skips]"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        },
+        {
+          "reviewer": "tests-lens verifier, round 2 (Opus 5.5). HEAD f986156 on m2-concurrency was taken with git archive into /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-tests-2/. I made 34 single-site mutants (each mutant copy imports its own src through PYTHONPATH). Baseline: make test 478 passed, make it 31 passed. Score: make test catches 31/34; make it catches 1/34 (M32). Results are in results-test.txt and results-it.txt in that dir, with per-mutant logs in logs/. The shared checkout already had someone else's uncommitted round-1 fix (log.py plus 5 test files) before I started. I did not touch it, and HEAD did not move during the run.",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "tests/test_commit_loop.py CONFLICTS / test_a_conflicting_winner_raises_the_named_conflict_and_is_never_retried (and tests/property/test_rival_injection.py 'evolve' rival); code under test: src/lakelog/commit.py `conflict = check(txn, winners)`",
+              "scenario": "Mutant M19 changes `check(txn, winners)` to `check(txn, winners[:1])`, so the rebase checks only the lost version and none of the later winners. It SURVIVES make test (478 passed), make it (31 passed), and also the uncommitted round-1 tests in the working tree (485 passed). Every commit()-level conflict test has exactly one winner. Design case 2 (conflict in the 2nd winner) is tested only on check(). The rival-injection 'evolve' rival rewrites the same metadata, so the oracle cannot see a missed MetadataChanged. Probe (probes/second_winner.py): read at v1, v2 = blind Add d, v3 = Protocol(1,2), Metadata, or Txn(j,4); loser = Add c + Txn(j,5). HEAD: `Conflict ProtocolChanged v3` / `MetadataChanged v3` / `ConcurrentTransaction v3`. M19: `COMMITTED at v4; protocol now Protocol(min_reader_version=1, min_writer_version=2)`, meaning a writer-v1 lakelog commits on a writer-v2 table, and nothing fails.",
+              "fix": "Add one commit()-level test where the conflicting winner is not the lost version. For example, run each CONFLICTS case with a blind `Add(D)` seeded at v2 and the conflicting winner at v3, then assert the same kind at v3 and an unchanged log (design case 2 shape: Add c vs v2 Add d, v3 Protocol). Test only, no src change."
+            },
+            {
+              "severity": "should-fix",
+              "where": "tests/unit/test_conflict.py, tests/test_catch_up.py (round-1 fixes are uncommitted in the working tree)",
+              "scenario": "At HEAD f986156, M09 (`Transaction.isolation` default -> \"serializable\") and M26 (`catch_up` ignores `first` and GETs the lost version again) survive make test (478 passed) and make it (31 passed). With the uncommitted working-tree tests applied, each is killed: M09 by test_a_transaction_that_names_no_isolation_is_write_serializable (1 failed) and M26 by test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest (1 failed).",
+              "fix": "Commit the round-1 test fixes now sitting in the working tree. Until they land on the branch, HEAD still has both gaps."
+            },
+            {
+              "severity": "nit",
+              "where": "make it lane (tests/chaos/test_concurrent_writers.py::test_mixed_run_on_minio_keeps_every_invariant) vs ledger L-004 gate",
+              "scenario": "Of 34 M2 mutants, make it kills only M32 (S3 put without IfNoneMatch: 5 failed). All 33 others give `31 passed`, including M22 (non-monotonic rebase timestamp), M01/M02/M03 (dropped conflict rules), M12 (no own-write check) and M31 (snapshot cache never catches up). Every M2 logic mutation is caught by make test alone, so L-004's 'survivors of make test are caught by make it' leg adds nothing for M2 logic, and a make-test survivor (M19, M09, M26) will not be rescued by CI.",
+              "fix": "No code change. Record that the MinIO lane guards the S3 store contract only, and that the M2 logic gate is make test. Do not count make it as a second line of defense for conflict logic."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/commit.py committed_txn / _skips",
+              "scenario": "A commit with several Txns (allowed by the wire rule 'one Txn per app_id') is skipped whole if any one of its apps is already in. Probe (probes/multi_txn.py): the log has Txn(a,5); commit(Transaction(read, (Add('data/new'), Txn('a',5), Txn('b',1)), 'append')) prints `returned None | txns {'a': ...} | files ['data/a']`, so app b's batch and cursor are silently dropped. This is only reachable through commit() with a hand-built Transaction, because Table.append takes a single Txn. No test covers multi-Txn commits.",
+              "fix": "Either refuse more than one Txn per Transaction in commit() (ValueError, one line), or skip only when every Txn in the commit is already in. Add a test for whichever you choose."
+            }
+          ],
+          "mutations": [
+            "M01 drop delete-delete rule (conflict.py): CAUGHT make test 7 failed; make it 0 failed (31 passed)",
+            "M02 drop delete-read rule: CAUGHT make test 13 failed; make it 0 failed",
+            "M03 drop ConcurrentAppend rule: CAUGHT make test 15 failed; make it 0 failed",
+            "M04 drop MetadataChanged rule: CAUGHT make test 18 failed; make it 0 failed",
+            "M05 drop ProtocolChanged rule: CAUGHT make test 15 failed; make it 0 failed",
+            "M06 drop same-app ConcurrentTransaction rule: CAUGHT make test 14 failed; make it 0 failed",
+            "M07 rewrite (Add+Remove) counted as blind append: CAUGHT make test 3 failed; make it 0 failed",
+            "M08 data_change=False adds counted as new data: CAUGHT make test 2 failed; make it 0 failed",
+            "M09 Transaction default isolation = serializable: SURVIVED make test (478 passed) and make it (31 passed); killed only by the uncommitted round-1 test (1 failed)",
+            "M10 retry stale removes (re-validation check_live removed): CAUGHT make test 2 failed; make it 0 failed",
+            "M11 delete-delete rule AND re-validation both off (real stale remove): CAUGHT make test 9 failed (unit only); make it 0 failed. The rival-injection and thread oracles pass on 3 seeds because delete-read blocks it through Table",
+            "M12 skip own-write (commit_id) check: CAUGHT make test 5 failed; make it 0 failed",
+            "M13 own-write check moved after create/exhaustion raises: CAUGHT make test 2 failed; make it 0 failed",
+            "M14 unbounded retry (max_attempts check removed): CAUGHT make test 3 failed (via pytest timeouts); make it 0 failed",
+            "M15 attempt bound off-by-one (> instead of >=): CAUGHT make test 3 failed; make it 0 failed",
+            "M16 Txn skip off-by-one (done > ours): CAUGHT make test 12 failed; make it 0 failed",
+            "M17 Txn skip only on exact version (==): CAUGHT make test 2 failed; make it 0 failed",
+            "M18 no Txn skip after rebase: CAUGHT make test 5 failed; make it 0 failed",
+            "M19 incremental rebase checks only the first winner (check(txn, winners[:1])): SURVIVED make test (478 passed), make it (31 passed), and uncommitted round-1 tests (485 passed)",
+            "M20 incremental rebase skips the lost winner (winners[1:]): CAUGHT make test 10 failed; make it 0 failed",
+            "M21 check() stops after the first winner: CAUGHT make test 4 failed; make it 0 failed",
+            "M22 rebase timestamp = clock() (not monotonic): CAUGHT make test 27 failed; make it 0 failed",
+            "M23 sleep moved after catch-up (stale claim): CAUGHT make test 1 failed; make it 0 failed",
+            "M24 new commit_id per attempt: CAUGHT make test 1 failed; make it 0 failed",
+            "M25 no jitter (rng ignored): CAUGHT make test 3 failed; make it 0 failed",
+            "M26 catch_up ignores `first`, GETs the lost version again: SURVIVED make test (478 passed) and make it (31 passed); killed only by the uncommitted round-1 test (1 failed)",
+            "M27 delete_where read_files = empty: CAUGHT make test 1 failed; make it 0 failed",
+            "M28 delete_where read_predicate = None: CAUGHT make test 2 failed; make it 0 failed",
+            "M29 delete_where ignores isolation argument: CAUGHT make test 2 failed; make it 0 failed",
+            "M30 append without the pre-put Txn skip (orphan data file): CAUGHT make test 4 failed; make it 0 failed",
+            "M31 snapshot cache never catches up: CAUGHT make test 31 failed; make it 0 failed",
+            "M32 S3Store put without IfNoneMatch: CAUGHT make test 4 failed + 4 errors; make it 5 failed",
+            "M33 create retried (read is None re-raise removed): CAUGHT make test 2 failed; make it 0 failed",
+            "M34 same-app Txn rule fires for any app: CAUGHT make test 3 failed; make it 0 failed"
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "fix": {
+        "summary": "Not finished: nothing is committed yet. The test changes for every round-2 finding are in the working tree, and make check passes on them (490 passed). The rest of the green run (make up, make it, make chaos, make down) was still running in the background when I was told to return, so I have not seen its result. That means fix-round2-green.txt was not written and the commit \"fix(m2): verify round 2 findings\" was not made.\n\nWhat is in the working tree:\n1) The round-1 fixes from someone else, kept as they were. write_commit in src/lakelog/log.py now decodes a commit before put_if_absent, so a Txn that no reader could decode raises ValueError instead of making the table unreadable. Their tests also cover the M09 isolation default, the M26 lost-version reuse in catch_up, and a chaos seed row.\n2) A new test in tests/test_commit_loop.py for M19. Each CONFLICTS case is run with a blind Add(D) at v2 and the conflicting winner at v3. The test expects the same kind at v3, one claim and an unchanged log. It kills M19 in 4 cases: delete-read, metadata, protocol and txn.\n3) A change to tests/property/test_rival_injection.py for mut-a. Rival deletes can now pick any number of buckets, and there is a pinned @example: we append, then delete bucket 0, while a rival deletes every bucket. The rival removes our file whole with no rewrite Add, so ConcurrentAppend cannot mask the gap. The test now kills mut-a every time with O4. Before the example it survived on seeds 1 to 6.\n\nNo other source change was needed. To finish: wait for the background run, save its tail as docs/evidence/m2/fix-round2-green.txt, then commit.",
+        "files_changed": [
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/log.py (round-1, pre-existing working-tree change, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/harness.py (round-1, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/chaos/test_concurrent_writers.py (round-1, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_catch_up.py (round-1, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_idempotent_append.py (round-1, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/unit/test_conflict.py (round-1, kept)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/test_commit_loop.py (new M19 test)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/tests/property/test_rival_injection.py (whole-file rival delete + pinned example)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/fix-round2-red.txt (new)",
+          "/home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/evidence/m2/fix-round1-red.txt (untracked from round 1, to be committed)"
+        ],
+        "evidence": "RED (docs/evidence/m2/fix-round2-red.txt):\nSource from git archive HEAD, run with the working-tree tests:\nFAILED test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-list|cursor-int|version-float|version-bool|app-id-int]\nE Failed: DID NOT RAISE ValueError\n5 failed, 200 passed in 6.23s\n\nMutants run on a scratch copy of the working-tree source:\nM09: FAILED tests/unit/test_conflict.py::test_a_transaction_that_names_no_isolation_is_write_serializable (1 failed, 148 passed)\nM26: FAILED tests/test_catch_up.py::test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest (1 failed, 148 passed)\nM19: FAILED test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version[delete-read|metadata|protocol|txn-same-app-older-version], E Failed: DID NOT RAISE Conflict (4 failed, 36 passed)\nmut-a: E AssertionError: O4: v3 removes ['data/f75a...parquet'], not live in snapshot(v2); Failing explicit example: ours=[('append',), ('delete', (0,), 'write_serializable')], rivals=[[], [('delete', (0, 1, 2, 3), 'write_serializable')]] (1 failed)\nBefore the pinned example: mut-a survived on seeds 1 to 6 (6/6 passed). With only the wider strategy it was caught on 2 of 6 seeds.\n\nGREEN so far:\nmake check: 490 passed, 37 deselected in 41.35s\nmake it, make chaos and make down were running in background task blpybqpt2, writing to /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/r2fix/green.log. I have no result from them yet.",
+        "commit": "",
+        "decisions": [
+          "M19: the new test reuses the CONFLICTS table, with a blind Add(D) at v2 and the conflicting winner at v3. This is the shape of design case 2. The serializable-delete-vs-append case is left out because its own v2 Add d would be the conflict. Test only, no source change, as the finding asked.",
+          "mut-a: the guard went into the rival-injection property test, which make check runs, rather than into the chaos schedule. A pinned @example makes the kill certain every run. Hypothesis exploration alone caught it on only 2 of 6 seeds. Rival deletes may now also pick any number of buckets, up to all of them.",
+          "The round-1 working-tree changes (the write_commit decode check and 5 test files) are kept unchanged and go into this commit, as all three finding lenses asked.",
+          "Mutants were run on a scratch copy, not the shared checkout, so the repo source was never changed by a mutant.",
+          "The chaos suite was rerun because write_commit, which is on the commit path, changed. MinIO was already running, so make chaos runs before make down."
+        ],
+        "errors_hit": [
+          "ruff E501 on a comment line, and ruff format wanted blank lines around the new def. Fixed by rewrapping the comment and running ruff format on the file.",
+          "The first mut-a run caught the mutant by chance: Hypothesis happened to draw a failing example. Checking with seeds 1 to 6 and no example database showed it survived every time. Fixed by pinning an explicit @example."
+        ],
+        "open_questions": [
+          "Not committed yet. Remaining steps: read the green.log tail, save it to docs/evidence/m2/fix-round2-green.txt, then commit with git add on the files listed and the message 'fix(m2): verify round 2 findings', with a body listing the findings and ending with the Co-Authored-By line.",
+          "Design 02-concurrency.md line 68 says the oracle catches the mutation that removes delete-delete checking and re-validation. The chaos schedules still never produce a winner delete with no rewrite Add, so that claim now holds only through the pinned rival-injection example. The design text was left unchanged."
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "verdicts": [
+        {
+          "reviewer": "serializability lens, round 3 (Opus 5.5), HEAD f986156 on m2-concurrency, plus the uncommitted working-tree change in src/lakelog/log.py",
+          "findings": [
+            {
+              "severity": "nit",
+              "where": "src/lakelog/commit.py:139 (conflict = check(txn, winners)) together with src/lakelog/conflict.py check()",
+              "scenario": "I ran a mutant copy where check() is never called (scratch dir mutB/: `conflict = None`), with the re-validation check_live kept. It passed my independent oracle on 3 seeds: `race2.py --src mutB/src --store memory --appenders 4 --appends 30 --deleters 3 --deletes 10 --jitter 3 --seed {1,2,3}` gives PASS each time, with 55-77 WS back-edges and an acyclic precedence graph. The reason: with only blind appends and delete_where, putting each delete at its read_version + 0.5 always gives a valid serial order, as long as (a) a delete removes exactly the matching rows in files live at r and (b) no file is removed twice. Re-validation alone guarantees (b). So for data rows, every check() data cell (DeleteRead, DeleteDelete, Append) is a conservative cell. The design names 2 conservative cells; for M2 ops the whole data matrix is conservative. Only the unit tests that name a conflict kind, and the MetadataChanged/Txn rows, guard check(). The chaos and oracle runs cannot catch a regression there.",
+              "fix": "No code change. Add one sentence to 02-concurrency.md section 2 saying that under M2 ops the data cells of check() are all conservative (re-validation alone keeps WS), so check() is guarded by test_conflict/test_commit_loop named-kind tests and not by O1-O7. This matters at M4/M5, when read_predicate narrows and a non-blind add-only op appears and the cells stop being redundant."
+            },
+            {
+              "severity": "nit",
+              "where": "working tree vs HEAD: src/lakelog/log.py write_commit (uncommitted decode-before-put) and 7 modified test files",
+              "scenario": "`git status --short` at HEAD f986156 shows M src/lakelog/log.py, M tests/... and untracked docs/evidence/m2/fix-round{1,2}-red.txt. Those changes were already there before this review and were not made by me. What gets verified as 'HEAD' is therefore ambiguous. I verified both trees. HEAD exported via `git archive` to scratch head/: all races PASS. Working tree: `make check` gives 490 passed, exit 0, and a 16-process LocalStore race (`race2.py --src <repo>/src --store local --mode procs --appenders 16 --appends 60 --twins 2 --deleters 3 --iso mixed --jitter 1 --seed 61`) gives PASS with 1047 versions.",
+              "fix": "The orchestrator should commit the round-3 fix so that HEAD is the tree that was verified."
+            }
+          ],
+          "mutations": [
+            "mutA (scratch mutA/src): check() disabled AND re-validation check_live removed -> my oracle FAILS: 'STALE REMOVE v84 data/e43...parquet (removed at 54)' and more (oracle has teeth)",
+            "mutB (scratch mutB/src): check() disabled, re-validation kept -> SURVIVES my oracle on seeds 1,2,3 (see nit 1: WS holds by re-validation alone for M2 ops)",
+            "mutC (scratch mutC/src): rebase Txn skip removed and ConcurrentTransaction suppressed -> my oracle FAILS: 'EXACTLY-ONCE broken: batch (J1, 0) committed by {tw1.1, tw1.0}' (8+ batches)",
+            "mutS (scratch mutS/src): serializable isolation treated as WS (blind-append exemption for both) -> my oracle FAILS: 'S delete v14 not serial in log order: [(14, 9), (14, 4), (14, 13)]'",
+            "Independent oracle /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-serializability-3/myoracle.py: parses raw JSON-lines and parquet itself, builds a row-level precedence graph (read-from, anti-dependency, delete-before-delete, file creator->remover), checks it is acyclic (WS) and has only forward edges in log order (S), checks contiguous versions, strict timestamps, unique commit_ids, no stale remove/re-add/double delete, per-delete visible-match completeness, final-state multiset, acked/failed copies, and Txn exactly-once",
+            "HEAD races, all PASS: MemoryStore threads with jitter, evolvers (MetadataChanged), lost-ack store double (p=0.3); LocalStore threads and spawn processes up to 16 procs, with mixed WS/S, twins, max_attempts=3 exhaustion (247 exhausted, 0 copies); MinIO threads and processes, including 16 procs with max_attempts=4 (112 exhausted, 0 copies) and 6 deleters x 8 buckets (DeleteRead/DeleteDelete/Append all fired); lockstep twin barriers (LocalStore 4x60x3 apps: 180 committed / 540 skipped, MinIO 4x40x2: 80/240, 0 dup batches); SIGKILL crash tests (LocalStore 25 kills, 1256 versions; MinIO 20 kills, 987 versions); MinIO conditional-PUT hammer 32 writers x 300 keys: 0 double success; incremental replay == full replay at sampled splits and every handle's cached snapshot == load_snapshot in every run"
+          ],
+          "verdict": "APPROVE"
+        },
+        {
+          "reviewer": "idempotency lens, round 3 (Opus). Reviewed HEAD f986156 plus the uncommitted working-tree fix on m2-concurrency: the write_commit decode-before-put guard in src/lakelog/log.py and the round-1/2 test edits. That state was snapshotted to the scratch copy wt/ (src md5s unchanged at the end). Baseline at this state: make check 490 passed, make it 31 passed. Scratch: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-idempotency-3/. git status is unchanged from the start; I made no edits to src, tests or ledger, and MinIO is left running.",
+          "findings": [],
+          "mutations": [
+            "Lens mutants, one at a time on a scratch copy, default suite (mutate.py, output in mutation-test.txt): 13 of 14 killed. M1 no own-commit check is killed by test_case_13_create_whose_ack_was_lost_returns_version_zero. M2 create raises before the own-commit check is killed by the same case-13 create test. M3 exhaustion checked before the own-commit check is killed by test_case_13_a_lost_ack_on_the_last_attempt_returns_our_version. M4 no Prepare skip in append (data put before the skip) and M8 Txn kept only on empty batches are both killed by test_replaying_a_batch_twice_leaves_the_table_unchanged. M5 no skip after rebase, M6 skip test '>' and M7 skip test '==' are killed by test_case_11_txn_winners. M9 replay keeps the first Txn instead of the latest is killed by test_incremental_replay. M10 write_commit decode guard removed is killed by test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable. M11 S3 409 treated as VersionExists is killed by test_s3_store. M12 own-commit matched by read_version and operation, and M15 timestamp from the clock only, are both killed by test_threads_racing_appends_and_deletes_keep_every_invariant[memory].",
+            "M14 survived, but it is an equivalent mutant: create re-raises VersionExists('create lost') instead of a bare raise. The behaviour is the same, so this is not a test gap.",
+            "Late-landing PUT on MinIO (ea_stale_put.py, output in ea.txt). The client gives up on a commit PUT after all 3 botocore attempts time out, and the server applies that PUT later, either between the re-run's read and its claim or after the re-run's claim. Txn append: the re-run returns None or 2, with exactly one copy of batch 1 and txns job=1. delete_where: the re-run raises ConcurrentDeleteDelete or returns 2, and a further re-run returns None, ending at seed-1 and seed-2. Plain append duplicates p-a in the stale-first order only, which is the documented at-least-once behaviour (01-log). All 6 runs leave the log contiguous 0..N and readable.",
+            "Lossy-wire race on MinIO (en1_lossy_race.py, output in en1.txt), 5 runs of 45 s. 8% or 15% of requests are dropped before sending, and 8% or 15% of PUT responses are dropped after the server applied them; botocore retries both. The writers are Txn apps A, A (a twin), B and C, which resume from the committed cursor after any error, plus 2 plain appenders and 1 deleter. Totals: about 1,800 commits, about 220 dropped acks on commits that landed (200) and about 380 dropped acks on 412 responses, and up to 246 unknown-outcome errors per run. Result: log 0..N, no commit_id appears twice, Txn app rows are exactly-once and contiguous to the committed cursor, acked plain rows appear once, and plain rows from a Conflict appear 0 times. OK in all 5 runs.",
+            "Round-2 experiments re-run at the current state (output in reg/). e2_crash_points: crash before or after every store call, with 0, 1 or 3 injected rivals, then a restart that re-cuts batches; 376 crash points (188 MemoryStore, 188 LocalStore), all exactly-once and readable. e1_kill_chaos on MinIO: SIGKILL at random over 60 s, apps A (with twin), B and C, 77 kills; 519 versions, 1,800 rows, 0 duplicates. e1d with a deleter: 73 kills, 515 versions, 0 duplicates, 0 tracebacks."
+          ],
+          "verdict": "APPROVE"
+        },
+        {
+          "reviewer": "m2-verify-tests-3 (tests lens, round 3). Read-only on the shared checkout. Its 10 status lines are the orchestrator's existing uncommitted fix-round changes; the diff hash c1b71802… was the same before and after my run. I tested two copies: HEAD f986156 by git archive, and HEAD plus the working-tree fix patch, which is the round-3 candidate. Results: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-tests-3/results-sorted.txt; logs: .../m2-verify-tests-3/logs/; mutant definitions: .../m2-verify-tests-3/tools/mutants.py",
+          "findings": [
+            {
+              "severity": "should-fix",
+              "where": "working tree vs HEAD f986156 (src/lakelog/log.py write_commit decode guard, plus 7 test files, all uncommitted)",
+              "scenario": "The round-1 and round-2 fixes exist only as uncommitted changes. HEAD itself still ships the undecodable-Txn bug: a Txn with a list cursor is written to the log and leaves the table unwritable. Running the working-tree tests against HEAD's src (`cd wt && PYTHONPATH=$S/base/src .venv/bin/python -m pytest -q tests/test_idempotent_append.py tests/test_catch_up.py tests/test_commit_loop.py tests/unit/test_conflict.py tests/property/test_rival_injection.py`) gives `5 failed, 200 passed`, all in test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-list|cursor-int|version-float|version-bool|app-id-int]. With the patch applied (the candidate), `make check` passes 490, and `make it` passes 31 of 31.",
+              "fix": "Commit the working tree, with make check run by the pre-commit hook, before declaring the M2 head. Until then, 'M2 at HEAD' means f986156, which still has the bug."
+            },
+            {
+              "severity": "should-fix",
+              "where": "src/lakelog/commit.py _commit, Lost branch: `except NotFound: raise CorruptTable(f\"{commit_key(root, version)} exists yet reads as missing\")`",
+              "scenario": "Mutant X27 replaces that raise with `return version`. It SURVIVED both make test (490 passed) and make it (31 passed). No test drives the branch where the claim gets VersionExists but the GET of the lost version returns NotFound. Probe (.../tools/probe_x27.py: a store whose put_if_absent raises VersionExists once without storing, then Table.append). Candidate: `CorruptTable: t/_log/00000000000000000001.json exists yet reads as missing`. Mutant: `RETURNED version 1 ; log top = 0 ; files = 0`. That is an acknowledged commit that does not exist, which breaks invariant 2 and O3. The candidate's code is correct; only the guard is untested.",
+              "fix": "In tests/test_commit_loop.py, add a store double that raises VersionExists on a log key without storing it. Assert that commit()/Table.append raises CorruptTable and that the log is unchanged."
+            },
+            {
+              "severity": "nit",
+              "where": "src/lakelog/table.py Table.snapshot (`self._latest = latest`), tests/chaos/test_concurrent_writers.py",
+              "scenario": "Mutant X29 deletes the snapshot-cache store, so every append reloads the whole log. Design section 6 says the cache is what makes 16x500 feasible (32M GETs without it). It SURVIVED make test (490 passed) and make it (31 passed). The only symptom is speed. Running test_mixed_run_on_minio_keeps_every_invariant alone: 55.46s with the cache, 256.57s with the mutant, still green under the 600s timeout. Only make chaos (16x500, 1200s timeout) would plausibly catch it, and CI does not run make chaos.",
+              "fix": "Add a cheap unit test: a counting store that shows N sequential Table.append calls on a warm handle do not re-GET versions 0..v-1 (no full reload) and never LIST after open."
+            },
+            {
+              "severity": "nit",
+              "where": "make it lane (tests/chaos/test_concurrent_writers.py::test_mixed_run_on_minio_keeps_every_invariant)",
+              "scenario": "Of 36 M2 mutants, make it caught only 2: X14 (checker R3 and re-validation both off) and X35 (replay base drops txns). It missed every single conflict-rule drop, both Txn-skip off-by-ones, own-write skip, unbounded retry and the isolation mix-ups. All of those are caught by make test, so this is not a hole today. But L-004's rule (a survivor of make test must be caught by make it) is weak here: the MinIO lane has no Txn appenders, no metadata or protocol winners and no serializable deletes.",
+              "fix": "Optional: give the MinIO mixed run 2 txn_appenders (as the shared-handle thread test has), so the S3 lane exercises the T23 skip path end to end."
+            }
+          ],
+          "mutations": [
+            "Setup: candidate = HEAD f986156 + working-tree fix patch (sha256 c1b71802...), copied to the scratch dir; each mutant ran in its own copy with PYTHONPATH pinned to that copy's src (checked by asserting lakelog.__file__). make test = pytest with default addopts (490 tests on the candidate). make it = pytest -m 'integration and not chaos' against the running MinIO (31 tests). Baseline: make check passed 478 on HEAD and 490 on the candidate; make it passed 31 on the candidate.",
+            "X01 drop ProtocolChanged rule: CAUGHT make test 16 failed; make it 0 failed",
+            "X02 drop MetadataChanged rule: CAUGHT make test 19 failed; make it 0 failed",
+            "X03 drop same-app ConcurrentTransaction rule: CAUGHT make test 15 failed; make it 0 failed",
+            "X04 drop delete-delete rule: CAUGHT make test 8 failed; make it 0 failed",
+            "X05 drop delete-read rule: CAUGHT make test 14 failed; make it 0 failed",
+            "X06 every winner treated as a blind append (WS ConcurrentAppend never fires): CAUGHT make test 3 failed; make it 0 failed",
+            "X07 WS and S swapped in the exemption: CAUGHT make test 23 failed; make it 0 failed",
+            "X08 check() skips the middle winner (index 1): CAUGHT make test 9 failed; make it 0 failed",
+            "X09 check() skips the last winner: CAUGHT make test 77 failed; make it 0 failed",
+            "X10 wrong isolation default (Table.delete_where defaults to serializable): CAUGHT make test 1 failed; make it 0 failed",
+            "X11 skip own-write check (lost commit_id never compared): CAUGHT make test 5 failed; make it 0 failed",
+            "X12 unbounded retry (max_attempts check disabled): CAUGHT make test 3 failed; make it 0 failed",
+            "X13 retry stale removes (re-validation against the old read.files instead of new.files): CAUGHT make test 2 failed; make it 0 failed",
+            "X14 retry stale removes (R3 delete-delete, delete-read and re-validation all off): CAUGHT make test 25 failed; make it 1 failed",
+            "X15 Txn skip one early (done >= ours-1; silently drops the next batch): CAUGHT make test 7 failed; make it 0 failed",
+            "X16 Txn skip off-by-one strict (done > ours): CAUGHT make test 12 failed; make it 0 failed",
+            "X17 incremental rebase skips a commit (check(txn, winners[1:]) ignores the lost version): CAUGHT make test 10 failed; make it 0 failed",
+            "X18 catch_up reads at most one commit past the lost one: CAUGHT make test 10 failed (577s); make it did not finish (the 60-min driver limit killed it; the MinIO run starved)",
+            "X19 rebased timestamp not strict (max(clock, ts) instead of ts+1): CAUGHT make test 25 failed; make it 0 failed",
+            "X20 Txn skip test moved after check(): CAUGHT make test 5 failed; make it 0 failed",
+            "X21 read_version moves to the rebased snapshot: CAUGHT make test 4 failed; make it 0 failed",
+            "X22 no backoff sleep: CAUGHT make test 5 failed; make it 0 failed",
+            "X23 backoff exponent off by one: CAUGHT make test 3 failed; make it 0 failed",
+            "X24 attempt bound off by one (> instead of >=): CAUGHT make test 3 failed; make it 0 failed",
+            "X25 Prepare live-check disabled for Removes: CAUGHT make test 2 failed; make it 0 failed",
+            "X26 Prepare writer-protocol gate removed from commit(): CAUGHT make test 1 failed; make it 0 failed",
+            "X27 lost version reads NotFound and is treated as our commit (return version instead of CorruptTable): SURVIVED make test 0 failed (490 passed); make it 0 failed (31 passed). Probe shows it acknowledges v1 while the log top stays v0.",
+            "X28 re-validation no longer rejects an Add whose path is already live: CAUGHT make test 2 failed; make it 0 failed",
+            "X29 snapshot cache never stored (full reload on every append): SURVIVED make test 0 failed; make it 0 failed, but the MinIO mixed run took 256.57s instead of 55.46s",
+            "X30 Txn skip moved after the data put (orphan file on replay): CAUGHT make test 4 failed; make it 0 failed",
+            "X31 delete_where drops its isolation argument: CAUGHT make test 2 failed; make it 0 failed",
+            "X32 replay(base=) drops tombstones: CAUGHT make test 5 failed; make it 0 failed",
+            "X33 replay(base=) checks timestamps from 0, not from the base: CAUGHT make test 1 failed; make it 0 failed",
+            "X34 write_commit decode guard removed (reverts the round-2 fix): CAUGHT make test 5 failed; make it 0 failed",
+            "X35 replay(base=) drops txns: CAUGHT make test 6 failed; make it 1 failed",
+            "X36 a zero-row append still writes a data file: CAUGHT make test 2 failed; make it 0 failed",
+            "Summary: 34 of 36 CAUGHT by make test, 2 SURVIVED (X27 and X29); make it caught 2 of 36 (X14, X35). No mutant was caught by make it alone."
+          ],
+          "verdict": "APPROVE WITH CHANGES"
+        }
+      ]
+    }
+  ],
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Design"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Tests"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 3,
+      "title": "Build"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 4,
+      "title": "Verify"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "design-architect",
+      "phaseIndex": 1,
+      "phaseTitle": "Design",
+      "agentId": "a9f22b5a2fbbd2eda",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796850413523,
+      "queuedAt": 1796850413508,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I wrote docs/design/02-concurrency.md (256 lines, status pr…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: write the M2 design gate for lakelog: atomic commit under concurrency, conflict detection, bounded retry with rebase, and idempotent writers (PLAN T20-T23).\nYou are the data-architect (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/data-a…",
+      "promptFramed": true,
+      "lastProgressAt": 1796851414270,
+      "tokens": 183654,
+      "toolCalls": 48,
+      "durationMs": 1000746,
+      "resultPreview": "{\"summary\":\"I wrote docs/design/02-concurrency.md (256 lines, status proposed) and committed it as ab88742 on m2-concurrency. Nothing is pushed and ledger/ is untouched. The doc settles all 8 points in the brief:\\n(1) New fields, all with defaults: data_change on Add/Remove; CommitInfo.read_version; and on Transaction: read_files, read_predicate (a callable that takes an Add and returns bool) and …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "design-review-fable",
+      "phaseIndex": 1,
+      "phaseTitle": "Design",
+      "agentId": "a4c36be728122a69f",
+      "model": "claude-fable-5-2",
+      "state": "done",
+      "startedAt": 1796851414579,
+      "queuedAt": 1796851414295,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Fable 5.2 concurrency reviewer (M2 design gate, docs/design…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: gate the M2 concurrency design of lakelog before tests are written. You are Fable 5.2 concurrency reviewer. You never patch the doc. Skills: de-design-principles, principle-attack-the-premise, interrogate (SKILL.md under /home/user/Downloads/DE_Projects/lakehouse-from-scrat…",
+      "promptFramed": true,
+      "lastProgressAt": 1796852396805,
+      "tokens": 126917,
+      "toolCalls": 22,
+      "durationMs": 982226,
+      "resultPreview": "{\"reviewer\":\"Fable 5.2 concurrency reviewer (M2 design gate, docs/design/02-concurrency.md at ab88742, branch m2-concurrency; doc not edited)\",\"verdict\":\"APPROVE WITH CHANGES\",\"findings\":[{\"severity\":\"blocking\",\"where\":\"Section 3 CatchUp row and bullet 'A gap in the listed versions: CorruptTable from replay'; section 8 store.py `list(prefix, start_after)` and log.py `catch_up`\",\"scenario\":\"A direc…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "design-review-opus",
+      "phaseIndex": 1,
+      "phaseTitle": "Design",
+      "agentId": "ac7c23e417abab939",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796851414314,
+      "queuedAt": 1796851414296,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Opus data-reviewer (M2 concurrency design gate, docs/design…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: gate the M2 concurrency design of lakelog before tests are written. You are Opus data-reviewer (read .claude/agents/uni-de/data-reviewer.md). You never patch the doc. Skills: de-design-principles, principle-attack-the-premise, interrogate (SKILL.md under /home/user/Download…",
+      "promptFramed": true,
+      "lastProgressAt": 1796852899270,
+      "tokens": 141906,
+      "toolCalls": 32,
+      "durationMs": 1484955,
+      "resultPreview": "{\"reviewer\":\"Opus data-reviewer (M2 concurrency design gate, docs/design/02-concurrency.md at ab88742, branch m2-concurrency). Evidence scripts and outputs are in /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-design-opus/. Nothing in the repo or ledger was edited.\",\"findings\":[{\"severity\":\"blocking\",\"where\":\"docs/design/02-concurrency.md:116-1…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "design-fold",
+      "phaseIndex": 1,
+      "phaseTitle": "Design",
+      "agentId": "a10fc88858acb7ea1",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796852899280,
+      "queuedAt": 1796852899274,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I folded both design reviews into /home/user/Downloads/DE_P…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: fold the design reviews into docs/design/02-concurrency.md and mark it \"approved (reviews folded in)\". You are the data-architect. Apply every blocking and should-fix finding unless you can show a concrete failure scenario that the fix itself causes (then record the disagre…",
+      "promptFramed": true,
+      "lastProgressAt": 1796853772294,
+      "tokens": 147911,
+      "toolCalls": 27,
+      "durationMs": 873013,
+      "resultPreview": "{\"summary\":\"I folded both design reviews into /home/user/Downloads/DE_Projects/lakehouse-from-scratch/docs/design/02-concurrency.md and set its status to \\\"approved (reviews folded in)\\\". The doc is now 323 lines, close to the ~320 limit. The commit is f5c69c0 on m2-concurrency, and the pre-commit `make check` passed.\\n\\nI applied every blocking and should-fix finding. Before fixing any numbers I …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "tests-red",
+      "phaseIndex": 2,
+      "phaseTitle": "Tests",
+      "agentId": "a3690c44b8fa3b473",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796853772313,
+      "queuedAt": 1796853772305,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I wrote the M2 tests before the code and captured them RED.…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: write the M2 tests BEFORE the code and capture them RED. You are the pipeline-tester (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/pipeline-tester.md). Skills: tdd, pipeline-testing, software-testing, principle-test-behavior-not-impleme…",
+      "promptFramed": true,
+      "lastProgressAt": 1796855600463,
+      "tokens": 251053,
+      "toolCalls": 74,
+      "durationMs": 1828150,
+      "resultPreview": "{\"summary\":\"I wrote the M2 tests before the code and captured them RED. Nothing is committed: make check fails as expected, so the tests are left in the working tree on m2-concurrency for the builders. Every failure comes from M2 code that doesn't exist yet. mypy --strict finds 125 errors (47 attr-defined, 70 call-arg, 6 import-not-found, 2 union-attr), all naming missing M2 API. pytest stops at 8…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "build-conflict-fable",
+      "phaseIndex": 3,
+      "phaseTitle": "Build",
+      "agentId": "a0d083ffe406ac135",
+      "model": "claude-fable-5-2",
+      "state": "done",
+      "startedAt": 1796855600498,
+      "queuedAt": 1796855600489,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "The pure conflict checker (PLAN T21) is built and tests/uni…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: build the pure conflict checker for lakelog M2 (PLAN T21), the hardest correctness unit, so its table-driven tests go GREEN. You are the python-agent (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/python-agent.md). Skills: principle-mode…",
+      "promptFramed": true,
+      "lastProgressAt": 1796855739348,
+      "tokens": 86914,
+      "toolCalls": 11,
+      "durationMs": 138846,
+      "resultPreview": "{\"summary\":\"The pure conflict checker (PLAN T21) is built and tests/unit/test_conflict.py is green: 137 passed, no test edited, nothing committed. No test contradicts the design.\\n\\nWhat now exists:\\n- `/home/user/Downloads/DE_Projects/lakehouse-from-scratch/src/lakelog/conflict.py` (new, no store access): `Isolation`, `Predicate`, `Transaction` (moved here with the defaulted `read_files`, `read_p…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "build-commit-loop",
+      "phaseIndex": 3,
+      "phaseTitle": "Build",
+      "agentId": "abc2a815ad37b1a90",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796855739378,
+      "queuedAt": 1796855739364,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "M2 (PLAN T20, T22, T23) is built and committed on m2-concur…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: finish lakelog M2 (PLAN T20, T22, T23) so the whole RED suite goes GREEN, then commit. You are the python-agent and etl-developer (read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/agents/uni-de/python-agent.md and etl-developer.md). Skills: python-standa…",
+      "promptFramed": true,
+      "lastProgressAt": 1796858506271,
+      "tokens": 204358,
+      "toolCalls": 69,
+      "durationMs": 2766893,
+      "resultPreview": "{\"summary\":\"M2 (PLAN T20, T22, T23) is built and committed on m2-concurrency as f986156. `make check` and `make it` are green, but the chaos suite is not fully green: 5 passed, 1 failed. The failure is a test premise, not a library bug.\\n\\n**Results**\\n- **`make check`:** 478 passed, 37 deselected. ruff, ruff format and mypy are clean on src and tests. No test was edited.\\n- **`make up && make it …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "verify-serializability-r1",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "a36eff34bc9f03ff5",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796858506294,
+      "queuedAt": 1796858506277,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "serializability lens (Claude, independent race harness + ow…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 1. You are an independent reviewer with the \"serializability\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-b…",
+      "promptFramed": true,
+      "lastProgressAt": 1796859554323,
+      "tokens": 168479,
+      "toolCalls": 43,
+      "durationMs": 1048028,
+      "resultPreview": "{\"reviewer\":\"serializability lens (Claude, independent race harness + own serial-order oracle), round 1, branch m2-concurrency @ f986156\",\"findings\":[],\"mutations\":[\"Oracle teeth check (in-process monkeypatch, src untouched): MUTATE=stale (check() -> None and re-validation check_live disabled), WS deletes + compactors, LocalStore threads seed 3 -> my oracle FAILS: 'v206: stale remove of non-live d…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 9,
+      "label": "verify-idempotency-r1",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "a2fa909824b64e75d",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796858506294,
+      "queuedAt": 1796858506277,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "idempotency lens (crash, lost acknowledgement, replay), rou…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 1. You are an independent reviewer with the \"idempotency\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-…",
+      "promptFramed": true,
+      "lastProgressAt": 1796859967699,
+      "tokens": 153567,
+      "toolCalls": 34,
+      "durationMs": 1460787,
+      "resultPreview": "{\"reviewer\":\"idempotency lens (crash, lost acknowledgement, replay), round 1, HEAD f986156 on m2-concurrency\",\"findings\":[{\"severity\":\"should-fix\",\"where\":\"src/lakelog/log.py:69-70 (write_commit), reached through the new public Table.append(data, txn) at src/lakelog/table.py:79-91; root cause src/lakelog/actions.py:107-115 (Txn.__post_init__ checks only version >= 0)\",\"scenario\":\"A Txn whose field…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 10,
+      "label": "verify-tests-r1",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "a508dd1cf7c409631",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796858506295,
+      "queuedAt": 1796858506278,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests-lens verifier, round 1 (Opus, independent, read-only …",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 1. You are an independent reviewer with the \"tests\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c5571…",
+      "promptFramed": true,
+      "lastProgressAt": 1796860272147,
+      "tokens": 151689,
+      "toolCalls": 47,
+      "durationMs": 1765232,
+      "resultPreview": "{\"reviewer\":\"tests-lens verifier, round 1 (Opus, independent, read-only on shared checkout; HEAD f986156 on m2-concurrency)\",\"findings\":[{\"severity\":\"should-fix\",\"where\":\"tests/chaos/test_concurrent_writers.py:24 test_threads_racing_appends_and_deletes_keep_every_invariant (with tests/chaos/harness.py run_deleter/race)\",\"scenario\":\"The make-test thread race almost never commits a concurrent delete…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 11,
+      "label": "fix-r1",
+      "phaseIndex": 3,
+      "phaseTitle": "Build",
+      "agentId": "a8ab2fb211cf9ef19",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796860272166,
+      "queuedAt": 1796860272155,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I fixed all three findings and added tests for the two surv…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: fix every finding and surviving mutation from M2 verification round 1, test-first, then commit. You are the python-agent. Skills: tdd, debugging, principle-fix-root-causes, ponytail.\nProject root /home/user/Downloads/DE_Projects/lakehouse-from-scratch, git branch m2-concurr…",
+      "promptFramed": true,
+      "lastProgressAt": 1796860737049,
+      "tokens": 110467,
+      "toolCalls": 37,
+      "durationMs": 464882,
+      "resultPreview": "{\"summary\":\"I fixed all three findings and added tests for the two survivors that needed them, but nothing is committed yet. The chaos suite had not finished when I was told to report, so the GREEN evidence file, `make down` and the commit \\\"fix(m2): verify round 1 findings\\\" have not been done.\\n\\nFinding 1 (a Txn of the wrong runtime type made the table unreadable): `write_commit` in /home/user/…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 12,
+      "label": "verify-serializability-r2",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "af9a408f20d12691a",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796860737074,
+      "queuedAt": 1796860737061,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "serializability-2 (Opus 5.5, independent; HEAD f986156 on m…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 2. You are an independent reviewer with the \"serializability\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-b…",
+      "promptFramed": true,
+      "lastProgressAt": 1796861541274,
+      "tokens": 142033,
+      "toolCalls": 34,
+      "durationMs": 804199,
+      "resultPreview": "{\"reviewer\":\"serializability-2 (Opus 5.5, independent; HEAD f986156 on m2-concurrency exported read-only via `git archive HEAD` to /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-serializability-2/head and run with PYTHONPATH pointing at it, so the uncommitted working-tree edits were not under test. Harness: /tmp/claude-1000/-home-user-Do…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 13,
+      "label": "verify-idempotency-r2",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "a4cd4d7c22cae38ff",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796860737074,
+      "queuedAt": 1796860737061,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "idempotency (crash and exactly-once), round 2, HEAD f986156…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 2. You are an independent reviewer with the \"idempotency\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-…",
+      "promptFramed": true,
+      "lastProgressAt": 1796861291357,
+      "tokens": 129424,
+      "toolCalls": 26,
+      "durationMs": 553753,
+      "resultPreview": "{\"reviewer\":\"idempotency (crash and exactly-once), round 2, HEAD f986156 on m2-concurrency. I tested a clean `git archive HEAD` export at /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-idempotency-2/head; scripts and outputs are in .../m2-verify-idempotency-2/exp/. HEAD has not moved since round 1. The round-1 fixes are uncommitted in th…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 14,
+      "label": "verify-tests-r2",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "ac92aab01752f53fe",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796860737074,
+      "queuedAt": 1796860737061,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "tests-lens verifier, round 2 (Opus 5.5). HEAD f986156 on m2…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 2. You are an independent reviewer with the \"tests\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c5571…",
+      "promptFramed": true,
+      "lastProgressAt": 1796862513508,
+      "tokens": 162965,
+      "toolCalls": 43,
+      "durationMs": 1775900,
+      "resultPreview": "{\"reviewer\":\"tests-lens verifier, round 2 (Opus 5.5). HEAD f986156 on m2-concurrency was taken with git archive into /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c557169c891/scratchpad/m2-verify-tests-2/. I made 34 single-site mutants (each mutant copy imports its own src through PYTHONPATH). Baseline: make test 478 passed, make it 31 passed. Score: make test catches …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 15,
+      "label": "fix-r2",
+      "phaseIndex": 3,
+      "phaseTitle": "Build",
+      "agentId": "a3d9f5a23308b871b",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796862513542,
+      "queuedAt": 1796862513531,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Not finished: nothing is committed yet. The test changes fo…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: fix every finding and surviving mutation from M2 verification round 2, test-first, then commit. You are the python-agent. Skills: tdd, debugging, principle-fix-root-causes, ponytail.\nProject root /home/user/Downloads/DE_Projects/lakehouse-from-scratch, git branch m2-concurr…",
+      "promptFramed": true,
+      "lastProgressAt": 1796862971893,
+      "tokens": 111798,
+      "toolCalls": 32,
+      "durationMs": 458349,
+      "resultPreview": "{\"summary\":\"Not finished: nothing is committed yet. The test changes for every round-2 finding are in the working tree, and make check passes on them (490 passed). The rest of the green run (make up, make it, make chaos, make down) was still running in the background when I was told to return, so I have not seen its result. That means fix-round2-green.txt was not written and the commit \\\"fix(m2): …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 16,
+      "label": "verify-serializability-r3",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "ae2d6856d9b7c8478",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796862971932,
+      "queuedAt": 1796862971912,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "serializability lens, round 3 (Opus 5.5), HEAD f986156 on m…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 3. You are an independent reviewer with the \"serializability\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-b…",
+      "promptFramed": true,
+      "lastProgressAt": 1796864024514,
+      "tokens": 165947,
+      "toolCalls": 51,
+      "durationMs": 1052575,
+      "resultPreview": "{\"reviewer\":\"serializability lens, round 3 (Opus 5.5), HEAD f986156 on m2-concurrency, plus the uncommitted working-tree change in src/lakelog/log.py\",\"findings\":[{\"severity\":\"nit\",\"where\":\"src/lakelog/commit.py:139 (conflict = check(txn, winners)) together with src/lakelog/conflict.py check()\",\"scenario\":\"I ran a mutant copy where check() is never called (scratch dir mutB/: `conflict = None`), wi…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 17,
+      "label": "verify-idempotency-r3",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "ae4c35cc7b3d7ac9e",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796862971932,
+      "queuedAt": 1796862971914,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "idempotency lens, round 3 (Opus). Reviewed HEAD f986156 plu…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 3. You are an independent reviewer with the \"idempotency\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-…",
+      "promptFramed": true,
+      "lastProgressAt": 1796864365861,
+      "tokens": 150586,
+      "toolCalls": 37,
+      "durationMs": 1393274,
+      "resultPreview": "{\"reviewer\":\"idempotency lens, round 3 (Opus). Reviewed HEAD f986156 plus the uncommitted working-tree fix on m2-concurrency: the write_commit decode-before-put guard in src/lakelog/log.py and the round-1/2 test edits. That state was snapshotted to the scratch copy wt/ (src md5s unchanged at the end). Baseline at this state: make check 490 passed, make it 31 passed. Scratch: /tmp/claude-1000/-home…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 18,
+      "label": "verify-tests-r3",
+      "phaseIndex": 4,
+      "phaseTitle": "Verify",
+      "agentId": "a7b3c01bfbf519499",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796862971933,
+      "queuedAt": 1796862971914,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "m2-verify-tests-3 (tests lens, round 3). Read-only on the s…",
+      "promptPreview": "Read /home/user/Downloads/DE_Projects/lakehouse-from-scratch/.claude/skills/poteto-mode/worker.md before anything else.\nGoal: adversarially verify lakelog M2 (concurrency) at the HEAD of branch m2-concurrency, round 3. You are an independent reviewer with the \"tests\" lens and you NEVER patch src or tests. Scratch dir: /tmp/claude-1000/-home-user-Downloads-DE-Projects/56a18c81-e4f2-49db-bb42-5c5571…",
+      "promptFramed": true,
+      "lastProgressAt": 1796867157009,
+      "tokens": 162440,
+      "toolCalls": 49,
+      "durationMs": 4184419,
+      "resultPreview": "{\"reviewer\":\"m2-verify-tests-3 (tests lens, round 3). Read-only on the shared checkout. Its 10 status lines are the orchestrator's existing uncommitted fix-round changes; the diff hash c1b71802… was the same before and after my run. I tested two copies: HEAD f986156 by git archive, and HEAD plus the working-tree fix patch, which is the round-3 candidate. Results: /tmp/claude-1000/-home-user-Downlo…"
+    }
+  ],
+  "totalTokens": 2752108,
+  "totalToolCalls": 716
+}

@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pyarrow.compute as pc
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from lakelog.actions import Txn
@@ -18,7 +18,13 @@ from tests.chaos.oracle import Op, observe, verify
 pytestmark = pytest.mark.timeout(600)
 
 isolations = st.sampled_from(["write_serializable", "serializable"])
-buckets = st.sets(st.integers(0, BUCKETS - 1), min_size=1, max_size=2).map(lambda b: tuple(sorted(b)))
+
+
+def bucket_sets(most: int) -> st.SearchStrategy[tuple[int, ...]]:
+    return st.sets(st.integers(0, BUCKETS - 1), min_size=1, max_size=most).map(lambda b: tuple(sorted(b)))
+
+
+buckets = bucket_sets(2)
 our_op = st.one_of(
     st.tuples(st.just("append")),
     st.tuples(st.just("txn_append")),
@@ -27,7 +33,7 @@ our_op = st.one_of(
 rival_op = st.one_of(
     st.tuples(st.just("append")),
     st.tuples(st.just("txn_append"), st.sampled_from(["us", "them"]), st.integers(0, 6)),
-    st.tuples(st.just("delete"), buckets, isolations),
+    st.tuples(st.just("delete"), bucket_sets(BUCKETS), isolations),
     st.tuples(st.just("evolve")),
 )
 
@@ -50,6 +56,12 @@ class RivalStore(MemoryStore):
 
 
 @settings(max_examples=200, deadline=None)
+# A rival delete of every bucket removes our file whole and adds no rewrite, so ConcurrentAppend cannot
+# mask a missed delete-delete: only R3 and re-validation stop our stale Remove.
+@example(
+    ours=[("append",), ("delete", (0,), "write_serializable")],
+    rivals=[[], [("delete", tuple(range(BUCKETS)), "write_serializable")]],
+)
 @given(
     ours=st.lists(our_op, min_size=1, max_size=6), rivals=st.lists(st.lists(rival_op, max_size=2), max_size=8)
 )

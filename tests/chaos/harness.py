@@ -103,6 +103,9 @@ def race(
     tag: str = "",
 ) -> tuple[list[Op], list[Table]]:
     writers = appenders + deleters
+    if deleters:  # one row in every bucket, so each deleter's first op has work even before an append lands
+        ids = pa.array([f"s{tag}-{b}" for b in range(BUCKETS)], pa.string())
+        open_table().append(pa.table({"id": ids, "bucket": pa.array(range(BUCKETS), pa.int64())}))
     start = threading.Barrier(writers)
     tables = [open_table() for _ in range(writers)]
     with ThreadPoolExecutor(writers) as pool:

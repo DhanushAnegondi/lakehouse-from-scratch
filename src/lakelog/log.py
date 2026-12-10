@@ -68,4 +68,9 @@ def catch_up(
 
 
 def write_commit(store: ObjectStore, root: str, version: Version, commit: Commit) -> None:
-    store.put_if_absent(commit_key(root, version), encode_commit(commit))
+    data = encode_commit(commit)
+    try:
+        decode_commit(data)
+    except CorruptTable as e:
+        raise ValueError(f"v{version}: refusing a commit no reader can decode: {e}") from e
+    store.put_if_absent(commit_key(root, version), data)

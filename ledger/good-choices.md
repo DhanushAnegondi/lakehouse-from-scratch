@@ -24,3 +24,11 @@ Choices that paid off, with the evidence. Newest on top.
 - Real attack evidence: 16 processes racing with SIGKILLed writers gave 0 torn reads across ~15.7k reads; 8-process append races on
   Local and MinIO gave 120/120 contiguous versions; a lost S3 ACK was resolved through `commit_id`.
 - Evidence: docs/evidence/m1/workflow-fix-verify.md.
+
+## G-005 (2026-12-10) Spikes before numbers in design docs
+- The M2 architect ran a real OCC spike on LocalStore and MinIO before choosing retry parameters. It found that the snapshot cache is mandatory
+  (64M GETs without it) and that jittered backoff raises MinIO throughput from 12 to 19 commits/s at 16 writers.
+
+## G-006 (2026-12-10) Independent oracle in chaos runs
+- The chaos suite checks the final log with a model checker (O1-O7: unique versions, every acknowledged add present, no double remove,
+  serial-order equivalence). It caught a blind-rebase mutation as "O4: v8 removes a file not live in v7".

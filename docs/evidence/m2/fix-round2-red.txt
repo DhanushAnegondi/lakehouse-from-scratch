@@ -1,0 +1,53 @@
+# M2 verify round 2: RED (HEAD f986156 src, working-tree tests; run from a copy at scratch/r2fix/wt)
+$ uv run pytest -q -p no:randomly tests/test_idempotent_append.py tests/test_catch_up.py tests/unit/test_conflict.py tests/test_commit_loop.py tests/property/test_rival_injection.py   # src = git archive HEAD
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-list]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[cursor-int]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[version-float]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[version-bool]
+FAILED tests/test_idempotent_append.py::test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable[app-id-int]
+E       Failed: DID NOT RAISE ValueError   (each of the 5 above: HEAD writes the undecodable Txn and bricks the table)
+5 failed, 200 passed in 6.23s
+
+# Mutants against the new tests (working-tree src with one mutant applied, in a scratch copy; src restored after each)
+# Before the pinned example, mut-a survived tests/property/test_rival_injection.py on --hypothesis-seed=1..6 with no example database (6/6 passed).
+## Mutant M09
+   src/lakelog/conflict.py: 'isolation: Isolation = "write_serializable"' -> 'isolation: Isolation = "serializable"'
+$ uv run pytest -q -p no:randomly tests/unit/test_conflict.py tests/test_catch_up.py
+E       AssertionError: assert Conflict('ConcurrentAppend: version 2, path data/d') is None
+E        +  where Conflict('ConcurrentAppend: version 2, path data/d') = check(Transaction(read=Snapshot(version=1, timestamp_ms=1001, metadata=Metadata(table_id='t', schema=(Field(id=1, name='a', ...iles=frozenset({'data/b', 'data/a'}), read_predicate=<function everything at 0x70b7c5907f60>, isolation='serializable'), [(2, Commit(info=CommitInfo(timestamp_ms=1002, operation='append', commit_id='c1002', read_version=None), actions=(Add(path='data/d', size=1, stats=None, data_change=True),)))])
+E        +    where [(2, Commit(info=CommitInfo(timestamp_ms=1002, operation='append', commit_id='c1002', read_version=None), actions=(Add(path='data/d', size=1, stats=None, data_change=True),)))] = winners((Add(path='data/d', size=1, stats=None, data_change=True),))
+FAILED tests/unit/test_conflict.py::test_a_transaction_that_names_no_isolation_is_write_serializable
+1 failed, 148 passed in 0.33s
+## Mutant M26
+   src/lakelog/log.py: 'winners = [] if first is None else [(Version(base.version + 1), first)]' -> 'winners = []'
+$ uv run pytest -q -p no:randomly tests/unit/test_conflict.py tests/test_catch_up.py
+E       AssertionError: assert ['t/_log/0000...0000004.json'] == ['t/_log/0000...0000004.json']
+E         
+E         At index 0 diff: 't/_log/00000000000000000002.json' != 't/_log/00000000000000000003.json'
+E         Left contains one more item: 't/_log/00000000000000000004.json'
+E         Use -v to get more diff
+FAILED tests/test_catch_up.py::test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest
+1 failed, 148 passed in 0.31s
+## Mutant M19
+   src/lakelog/commit.py: 'conflict = check(txn, winners)' -> 'conflict = check(txn, winners[:1])'
+$ uv run pytest -q -p no:randomly tests/test_commit_loop.py tests/property/test_rival_injection.py
+E       Failed: DID NOT RAISE Conflict
+E       Failed: DID NOT RAISE Conflict
+E       Failed: DID NOT RAISE Conflict
+E       Failed: DID NOT RAISE Conflict
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version[delete-read]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version[metadata]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version[protocol]
+FAILED tests/test_commit_loop.py::test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version[txn-same-app-older-version]
+4 failed, 36 passed in 5.76s
+## Mutant mut-a
+   src/lakelog/conflict.py: 'removed = sorted(a.path for a in winner.actions if isinstance(a, Remove))' -> 'removed: list[str] = []'
+   src/lakelog/commit.py: 'check_live(new.files, txn.actions, partial(Conflict, "ConcurrentDeleteDelete", new.version))' -> 'partial(Conflict)'
+$ uv run pytest -q -p no:randomly tests/property/test_rival_injection.py
+E           AssertionError: O4: v3 removes ['data/f75afe935ff84839bbe211ee80f06820.parquet'], not live in snapshot(v2)
+E           Failing explicit example: test_commit_against_injected_rivals_keeps_every_invariant(
+E               ours=[('append',), ('delete', (0,), 'write_serializable')],
+E               rivals=[[], [('delete', (0, 1, 2, 3), 'write_serializable')]],
+E           )
+FAILED tests/property/test_rival_injection.py::test_commit_against_injected_rivals_keeps_every_invariant
+1 failed in 0.48s

@@ -26,6 +26,7 @@ def test_threads_racing_appends_and_deletes_keep_every_invariant(kind: str, tmp_
     journal, tables = race(new_table(store), appenders=4, appends_each=25, deleters=2, deletes_each=5)
     verify(observe(store, ROOT), journal)
     assert len(acked(journal, "append")) == 100
+    assert acked(journal, "delete")
     latest = load_snapshot(store, ROOT)
     assert all(t.snapshot() == latest for t in tables)
 
@@ -87,6 +88,7 @@ def test_conflict_mix_write_serializable_keeps_every_invariant(kind: str, tmp_pa
     journal, _ = race(new_table(store), appenders=4, appends_each=100, deleters=2, deletes_each=25, seed=7)
     verify(observe(store, ROOT), journal)
     assert len(acked(journal, "append")) == 400
+    assert acked(journal, "delete")
 
 
 @pytest.mark.chaos
@@ -116,3 +118,4 @@ def test_mixed_run_on_minio_keeps_every_invariant() -> None:
     journal, _ = race(new_table(store), appenders=8, appends_each=50, deleters=2, deletes_each=10, seed=3)
     verify(observe(store, ROOT), journal)
     assert len(acked(journal, "append")) == 400
+    assert acked(journal, "delete")

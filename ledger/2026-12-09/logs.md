@@ -9,3 +9,4 @@
 - Unishare attach: core, de, design (+ponytail, firecrawl auto-added). 168 skills total.
 - Used agent-browser to study the Grootendorst article figures; references saved locally (git-ignored).
 - Wrote PLAN.md, ledger, figure style.
+- M1: design (Opus) -> reviews (Neon, Opus) -> RED tests (Opus) -> build (Opus) -> reviews (Neon REJECT, Opus) -> 3-round fix-and-verify workflow -> Neon APPROVE -> merged.

@@ -27,3 +27,17 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 - Neon alone found fsync-before-flush. Opus alone found the surviving delete mutation and the untested S3Store. The Opus verifiers
   alone found the duplicate-JSON-key drop and the gap-in-target mutation.
 - Check now: PLAN section 5 review tasks always include Neon plus at least one Claude reviewer with a different lens.
+
+## L-006 (2026-12-10) Never trust a LIST to tell you what was committed
+- Pattern: The M1 loader read whatever LIST returned. Under concurrent writers a LIST can skip a middle version, and that would have made a
+  healthy table look corrupt (or, with a lagging tail, stale).
+- Why: We treated LIST like a transactional read. It is eventually consistent on S3 and not atomic on POSIX.
+- Check now: version discovery is by GET-until-NotFound. The test hides a middle version from one LIST.
+
+## L-007 (2026-12-10) Budget long verification runs outside agent turns
+- Pattern: Agents told to rerun a 25-minute chaos suite before committing ran out of turn time with uncommitted work.
+- Check now: Fix agents run `make check` and `make it` and commit. The orchestrator runs `make chaos` once per milestone in the background.
+
+## L-008 (2026-12-10) A writer must never be able to produce a log its own reader rejects
+- Pattern: Strict decode (M1) plus a lax encode let a bad Txn brick the table.
+- Check now: encode-then-decode round trip inside `write_commit` before the claim.

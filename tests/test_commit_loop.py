@@ -20,7 +20,7 @@ from lakelog.actions import (
 )
 from lakelog.commit import RetryPolicy, Transaction, commit
 from lakelog.conflict import Isolation
-from lakelog.errors import Conflict, VersionExists
+from lakelog.errors import Conflict, CorruptTable, NotFound, VersionExists
 from lakelog.log import load_snapshot, read_commit
 from lakelog.store import MemoryStore
 from tests.builders import (
@@ -212,6 +212,29 @@ def test_a_conflicting_winner_raises_the_named_conflict_and_is_never_retried(
     assert len(store.claims) == 1
     assert log_keys(store, ROOT) == keys_up_to(2)
     assert live(store) == files
+
+
+@pytest.mark.parametrize(
+    ("make", "winner", "expected", "files"),
+    [c for c in CONFLICTS if c.id != "serializable-delete-vs-append"],  # its v2 Add d would be the conflict
+)
+def test_a_conflicting_winner_after_a_blind_append_is_found_at_its_own_version(
+    make: Callable[[MemoryStore], Transaction],
+    winner: tuple[Action, ...],
+    expected: tuple[str, int, str | None],
+    files: set[str],
+) -> None:
+    store = at_v1()
+    txn = make(store)
+    store.seed(2, build_commit(1002, Add(D, 1)))
+    store.seed(3, build_commit(1003, *winner))
+    with pytest.raises(Conflict) as raised:
+        commit(store, ROOT, txn, Clock(5000), policy(Sleeps()))
+    kind, _, path = expected
+    assert (raised.value.kind, raised.value.version, raised.value.path) == (kind, 3, path)
+    assert len(store.claims) == 1
+    assert log_keys(store, ROOT) == keys_up_to(3)
+    assert live(store) == files | {D}
 
 
 def test_a_stale_remove_is_never_written_even_when_the_checker_misses_it(
@@ -436,3 +459,23 @@ def test_exhaustion_is_logged_as_exhausted(caplog: pytest.LogCaptureFixture) -> 
         commit(store, ROOT, stage(store, Add(C, 1)), Clock(5000), policy(Sleeps(), max_attempts=3))
     [record] = records(caplog)
     assert (record["outcome"], record["attempts"]) == ("exhausted", 3)
+
+
+class ClaimedButUnreadable(MemoryStore):
+    def put_if_absent(self, key: str, data: bytes) -> None:
+        if "/_log/" in key and key.endswith(f"{2:020d}.json"):
+            raise VersionExists(key)
+        super().put_if_absent(key, data)
+
+    def get(self, key: str) -> bytes:
+        if key.endswith(f"{2:020d}.json"):
+            raise NotFound(key)
+        return super().get(key)
+
+
+def test_a_lost_claim_whose_version_then_reads_as_missing_is_a_corrupt_table_not_our_commit() -> None:
+    store = ClaimedButUnreadable()
+    store.put_if_absent(f"{ROOT}/_log/{0:020d}.json", encode_commit(genesis(1000)))
+    store.put_if_absent(f"{ROOT}/_log/{1:020d}.json", encode_commit(build_commit(1001, Add(A, 1), Add(B, 1))))
+    with pytest.raises(CorruptTable):
+        commit(store, ROOT, stage(store, Add(C, 1)), Clock(5000), policy(Sleeps()))

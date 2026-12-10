@@ -298,6 +298,11 @@ def test_the_predicate_sees_each_added_file_so_only_matching_ones_conflict() -> 
     assert verdict(check(txn, winners((Add(D, 1),), (Add(E, 1),)))) == ("ConcurrentAppend", 3, E)
 
 
+def test_a_transaction_that_names_no_isolation_is_write_serializable() -> None:
+    reader = Transaction(READ, (Add(C, 1),), "test", frozenset({A, B}), everything)
+    assert check(reader, winners((Add(D, 1),))) is None
+
+
 @pytest.mark.parametrize("isolation", BOTH)
 def test_no_winners_is_no_conflict(isolation: Isolation) -> None:
     assert check(delete_shape(isolation), []) is None

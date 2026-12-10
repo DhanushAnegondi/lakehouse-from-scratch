@@ -2,6 +2,23 @@
 
 Every decision, newest on top. Format: id, date, context, options, pick, why, reversible?, decided by.
 
+## D-025 (2026-12-10) M2 concurrency design (ADR-002) and build choices
+Source: docs/design/02-concurrency.md (approved after Fable and Opus design reviews), workflow wf_880f26f8-27b.
+- ADR-002: OCC with put-if-absent plus rebase, not a lease object or a lock table. Both alternatives still need the conditional PUT for
+  fencing and add a liveness hazard. Reverse trigger: T62 mean attempts above 3 or p99 above 2 s at production writer count.
+- **Catch-up probes by GET until NotFound, never by LIST.** Fable's prototype showed a LocalStore directory LIST shows a gap in 564 of 813
+  lists while a writer publishes. `load_snapshot`/`history` GET 0..max(listed) and treat a missing middle version as a real hole.
+- `read_predicate` is a callable `Add -> bool`; M4 swaps in stats-based `may_match` with no type change.
+- Blind append (no Remove, Metadata, Protocol) is derived from the commit. `CommitInfo.read_version` is stored so the oracle can rebuild
+  the write-serializable order. Blind appends never conflict on data, even under serializable (a documented departure from the Databricks wording).
+- One `Conflict(kind, version, path)` exception with six kinds. Exhaustion re-raises `VersionExists`, so M1 callers keep working.
+- Retry: full jitter, base 10 ms, cap 1 s, max 100 attempts (about 4x the measured max). rng and sleep are injected.
+- Txn: skip when `txns[app].version >= ours` (append returns None). A same-app winner with a lower version raises
+  `ConcurrentTransaction` (two live instances of one job is a bug to surface).
+- The encoder leaves out any field equal to its default, so M1 commits keep identical bytes.
+- `Table` caches the latest snapshot and catches up incrementally; without it 16x500 needs about 64M GETs (~7 h).
+- `make it` runs `integration and not chaos`; `make chaos` runs the 16x500 suites (~25 min), outside default CI.
+
 ## D-024 (2026-12-09) M1 hardening rules (from the fix-and-verify rounds)
 - `delete` of a directory path is a silent no-op on every store, consistent with "delete of a missing key is fine". `get` on a directory raises `NotFound`.
 - `schema_from_arrow` renumbers ids by design. The round-trip test checks that `schema_to_arrow` writes each field's own id.

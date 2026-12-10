@@ -1,3 +1,5 @@
+from typing import Any
+
 import pyarrow as pa
 import pytest
 
@@ -168,3 +170,38 @@ def test_append_without_a_txn_never_skips() -> None:
     assert table.append(events(0, 5)) == 1
     assert table.append(events(0, 5)) == 2
     assert len(ids(table)) == 10
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [("j", 1, [{"offset": 6652847045}]), ("j", 1, 12345), ("j", 1.0), ("j", True), (7, 1)],
+    ids=["cursor-list", "cursor-int", "version-float", "version-bool", "app-id-int"],
+)
+def test_a_txn_no_reader_could_decode_is_refused_and_the_table_stays_writable(
+    fields: tuple[Any, ...],
+) -> None:
+    store = MemoryStore()
+    table = Table.create(store, "t", SCHEMA)
+    with pytest.raises(ValueError, match="no reader can decode"):
+        table.append(events(0, 5), Txn(*fields))
+    assert log_keys(store, "t") == ["t/_log/00000000000000000000.json"]
+    assert Table.open(store, "t").append(events(0, 5), Txn("j", 1, "c5")) == 1
+
+
+class CountingGets(MemoryStore):
+    log_gets = 0
+
+    def get(self, key: str) -> bytes:
+        if "/_log/" in key:
+            self.log_gets += 1
+        return super().get(key)
+
+
+def test_a_handle_appends_without_rereading_the_log_it_already_holds() -> None:
+    store = CountingGets()
+    table = Table.create(store, "t", SCHEMA)
+    for i in range(30):
+        table.append(events(i, i + 1))
+    store.log_gets = 0
+    table.append(events(30, 31))
+    assert store.log_gets <= 2

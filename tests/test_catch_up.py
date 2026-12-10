@@ -33,6 +33,16 @@ class HidesOnce(MemoryStore):
         return found
 
 
+class Gets(MemoryStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.keys: list[str] = []
+
+    def get(self, key: str) -> bytes:
+        self.keys.append(key)
+        return super().get(key)
+
+
 def fill(store: MemoryStore) -> MemoryStore:
     for version, c in LOG:
         put_commit(store, "t", version, c)
@@ -44,6 +54,14 @@ def test_catch_up_reads_every_newer_commit_in_order_and_returns_them_as_winners(
     assert snap == replay(LOG)
     assert winners == LOG[2:]
     assert set(snap.files) == {B, C, D}
+
+
+def test_catch_up_uses_the_lost_version_the_loser_already_read_and_gets_only_the_rest() -> None:
+    store = Gets()
+    fill(store)
+    snap, winners = catch_up(store, "t", replay(LOG[:2]), LOG[2][1])
+    assert (snap, winners) == (replay(LOG), LOG[2:])
+    assert store.keys == [f"t/_log/{v:020d}.json" for v in (3, 4)]
 
 
 def test_catch_up_with_nothing_newer_returns_the_base_and_no_winners() -> None:
