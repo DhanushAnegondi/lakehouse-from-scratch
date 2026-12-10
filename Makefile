@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint type test check up down it chaos
+.PHONY: setup fmt lint type test check up down it chaos equivalence
 
 setup:
 	uv sync --locked
@@ -31,3 +31,6 @@ it:
 
 chaos:
 	uv run pytest -m chaos
+
+equivalence:
+	uv run pytest -m equivalence

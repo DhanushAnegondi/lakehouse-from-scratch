@@ -136,6 +136,12 @@ def test_replay_raises_corrupt_table(commits: list[tuple[Version, Commit]]) -> N
         replay(commits)
 
 
+def test_a_commit_after_a_base_must_be_stamped_after_the_base() -> None:
+    base = replay(log(genesis(1000), commit(1005)))
+    with pytest.raises(CorruptTable):
+        replay([(Version(2), commit(1005))], base)
+
+
 def test_protocol_gate_wins_over_an_unknown_tag_in_the_same_commit() -> None:
     commits = log(genesis(1000), commit(1001, Unknown("domain_metadata"), Protocol(2, 2)))
     with pytest.raises(UnsupportedProtocol):

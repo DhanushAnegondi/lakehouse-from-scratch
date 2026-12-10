@@ -1,0 +1,59 @@
+# M3 perf: the 10k-commit fixture on LocalStore (T31 done-when: snapshot load at 10k commits under 2 s)
+# Re-measured 2026-12-10T06:24Z (verify round 3, N6), branch m3-checkpoints; this laptop: 8 cores, load average 5.7.
+# The fixture now names data files by a seeded md5 (32 hex, uuid length), so the checkpoint is as big as a real
+# table's: 228,937 bytes at 9,990 (was 57,603 with data/{v:05d} names). Round-2 numbers are kept below for comparison.
+# Script: docs/evidence/m3/spikes/m3_perf.py (fixture = tests/checkpoints.write_ten_k)
+$ PYTHONPATH=. uv run python docs/evidence/m3/spikes/m3_perf.py
+pyarrow 26.0.1 python 3.12.3
+fixture: 10,000 commits + checkpoints at 7770 and 9990 written in 2.82 s
+cold Table.open().snapshot() at v9999: p50 61.5 ms, max 74.8 ms over 7 runs; GETs [14], LISTs [0]; == replay
+warm snapshot(as_of=ts(7777)) -> 7777: p50 53.1 ms, max 98.3 ms over 7 runs; GETs [24], LISTs [0]
+cold snapshot(as_of=ts(7777)) -> 7777: p50 103.0 ms, max 139.5 ms over 7 runs; GETs [37], LISTs [0]
+checkpoint 9990: 228,937 bytes, 9,891 adds, 99 tombstones, 1 txn apps
+encode_checkpoint: p50 18.6 ms, max 64.0 ms over 7 runs; byte-equal to the file: True
+decode_checkpoint: p50 54.8 ms, max 83.8 ms over 7 runs
+Table.checkpoint() at v9999 (cold load + 2 GETs (commit v, commit 0) + encode + 2 fsync'd puts): p50 93.9 ms, max 154.7 ms over 3 runs
+reference, M2-style full replay by 10,000 GETs: 575 ms (1 run); equal True
+
+## Round 2 (data/{v:05d} names, 2026-12-10T03:46Z), for comparison
+cold latest p50 55.2 ms; warm as_of p50 49.3 ms; cold as_of p50 92.3 ms; checkpoint 57,603 bytes;
+encode p50 16.3 ms; decode p50 43.8 ms; Table.checkpoint() p50 87.4 ms; full replay 511 ms. Request counts identical.
+
+## The perf tests as make check runs them
+$ uv run pytest -q --durations=5 tests/test_checkpoint_perf.py
+.....                                                                    [100%]
+============================= slowest 5 durations ==============================
+2.73s setup    tests/test_checkpoint_perf.py::test_a_cold_load_at_ten_thousand_commits_is_under_two_seconds_with_no_list_and_fourteen_gets
+0.14s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16553-7776]
+0.14s call     tests/test_checkpoint_perf.py::test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests
+0.13s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16555-7777]
+0.12s call     tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16554-7777]
+5 passed in 3.60s
+
+## MinIO (make up), the same fixture uploaded with 16 threads
+$ PYTHONPATH=. uv run python docs/evidence/m3/spikes/m3_perf_minio.py
+# re-measured 06:28Z, load average 9.5 (round 2, small names: 94 ms and 185 ms p50)
+uploaded 10,003 objects in 52.0 s
+MinIO cold Table.open().snapshot() at v9999: p50 114 ms, max 178 ms over 7 runs; GETs [14], LISTs [0]
+MinIO cold snapshot(as_of=ts(7777)): p50 261 ms, max 403 ms over 7 runs; GETs [37], LISTs [0]
+
+## Summary
+Cold latest load at 10,000 commits: 14 GETs, 0 LIST; 62 ms p50 LocalStore, 114 ms p50 MinIO (bound 2 s), with a
+uuid-length-name checkpoint of 229 KB.
+M2-style full replay of the same log: 575 ms LocalStore by 10,000 GETs (plus a 10k LIST on the M2 path).
+as_of at 10k: 24 GETs warm, 37 cold, 0 LIST (bounds 27 and 40).
+
+## Hook cost (verify round 3, perf lens)
+Measured by the round-3 perf reviewer: M2 (no hook) vs M3 (hook at every K=10), one writer.
+Machine load average 8-24 during the runs, so times are noisy; request counts are exact.
+LocalStore, plain append p50:           9.8 ms M2, 9.8 ms M3
+LocalStore, checkpointing append p50:   9.8 -> 38.1 ms
+LocalStore, mean over all appends:      10.98 -> 14.77 ms (+34.5%); ~45% near 10k live files
+MinIO, mean over all appends:           44.6 -> 52.4 ms (+17.7%)
+MinIO, per checkpoint at 9,999 live files: +72.6 ms p50 (encode 29.7, checkpoint PUT 13.7, pointer PUT 10.5, + 1 GET)
+                                        = ~23% amortized over K=10 appends
+p99 append latency: ~2x
+Requests: +1 GET +2 PUT per checkpointing append, as designed. After this round's S1 fix the hook also GETs commit 0
+(table identity), so it is +2 GET +2 PUT; one small JSON GET, ~6.5 ms on MinIO per K commits.
+Reading: MinIO (the production-shaped store) is ~19-25% once the identity GET is counted, at the edge of ADR-003's 25% reverse trigger. LocalStore is over it
+because fsync dominates there, and LocalStore is the dev store. T62 re-measures on a quiet machine.

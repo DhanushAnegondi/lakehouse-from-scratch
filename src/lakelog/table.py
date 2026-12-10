@@ -24,17 +24,23 @@ from lakelog.actions import (
     walk,
     wall_ms,
 )
+from lakelog.checkpoint import INTERVAL
 from lakelog.commit import RetryPolicy, Transaction, check_writable, commit, committed_txn
 from lakelog.conflict import Isolation
-from lakelog.errors import NotFound, SchemaMismatch
+from lakelog.errors import CorruptTable, NotFound, SchemaMismatch
 from lakelog.log import (
+    CUT,
     catch_up,
+    commit_key,
     data_key,
     latest_listed,
-    list_versions,
     load_snapshot,
     new_data_path,
+    read_commit,
     read_commits,
+    version_at,
+    warn,
+    write_checkpoint,
 )
 from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
@@ -69,8 +75,10 @@ class Table:
     def open(
         cls, store: ObjectStore, path: str, *, clock: Clock = wall_ms, retry: RetryPolicy = RetryPolicy()
     ) -> Table:
-        if not list_versions(store, path):
-            raise NotFound(f"no table at {path}")
+        try:
+            store.get(commit_key(path, 0))
+        except NotFound:
+            raise NotFound(f"no table at {path}") from None
         return cls(store, path, clock, retry)
 
     @overload
@@ -109,22 +117,37 @@ class Table:
             Transaction(read, tuple(actions), "delete", frozenset(read.files), lambda _: True, isolation)
         )
 
-    def scan(self, version: Version | None = None) -> pa.Table:
-        snap = self.snapshot(version)
-        parts = [self._read(p) for p in snap.files]
+    def scan(self, version: Version | None = None, *, as_of: int | None = None) -> pa.Table:
+        snap = self.snapshot(version, as_of=as_of)
+        parts = [self._read(p) for p in sorted(snap.files)]
         return pa.concat_tables([schema_to_arrow(snap.metadata.schema).empty_table(), *parts])
 
-    def snapshot(self, version: Version | None = None) -> Snapshot:
+    def snapshot(self, version: Version | None = None, *, as_of: int | None = None) -> Snapshot:
+        if version is not None and as_of is not None:
+            raise ValueError("pass a version or as_of, not both")
+        if as_of is not None:
+            version = version_at(self.store, self.path, as_of, self.snapshot())
         if version is not None:
+            if self._latest is not None and self._latest.version == version:
+                return self._latest
             return load_snapshot(self.store, self.path, version)
-        cached = self._latest
-        latest = (
-            load_snapshot(self.store, self.path)
-            if cached is None
-            else catch_up(self.store, self.path, cached)[0]
-        )
-        self._latest = latest
-        return latest
+        latest = None
+        if self._latest is not None:
+            latest, winners = catch_up(self.store, self.path, self._latest)
+            latest = None if len(winners) == CUT else latest
+        self._latest = latest or load_snapshot(self.store, self.path)
+        return self._latest
+
+    def checkpoint(self) -> Version:
+        snap = self.snapshot()
+        check_writable(snap)
+        try:
+            commit_id = read_commit(self.store, self.path, snap.version).info.commit_id
+        except NotFound:  # this handle cached a longer history than the table now holds
+            self._latest = None
+            raise CorruptTable(f"{self.path} has no commit {snap.version}; this handle is stale") from None
+        self._persist(snap, commit_id)
+        return snap.version
 
     def history(self) -> list[tuple[Version, CommitInfo]]:
         seen: list[tuple[Version, CommitInfo]] = []
@@ -139,7 +162,32 @@ class Table:
         return seen[::-1]
 
     def _commit(self, txn: Transaction) -> Version | None:
-        return commit(self.store, self.path, txn, self.clock, self.retry)
+        version = commit(self.store, self.path, txn, self.clock, self.retry)
+        if version is not None and version % INTERVAL == 0:
+            try:
+                self._checkpoint_at(txn, version)
+            except Exception as e:  # a durable commit must never turn into a raised error
+                warn(self.path, version, "failed", repr(e))
+        return version
+
+    def _checkpoint_at(self, txn: Transaction, version: Version) -> None:
+        assert txn.read is not None
+        base = txn.read
+        if version - base.version > INTERVAL:
+            base = load_snapshot(self.store, self.path, Version(version - 1))
+        snap, winners = catch_up(self.store, self.path, base, limit=version - base.version)
+        if snap.version != version:  # a GET missed a written commit; never point back at an older one
+            raise NotFound(f"caught up to {snap.version}, not {version}")
+        self._persist(snap, winners[-1][1].info.commit_id)
+
+    def _persist(self, snap: Snapshot, commit_id: str) -> None:
+        table_id = load_snapshot(self.store, self.path, Version(0)).metadata.table_id
+        if table_id != snap.metadata.table_id:  # this handle cached the table before it was recreated
+            self._latest = None
+            raise CorruptTable(
+                f"{self.path} is table {table_id}, but this handle's snapshot is of {snap.metadata.table_id}"
+            )
+        write_checkpoint(self.store, self.path, snap, commit_id)
 
     def _read(self, path: str) -> pa.Table:
         return pq.read_table(pa.BufferReader(self.store.get(data_key(self.path, path))))

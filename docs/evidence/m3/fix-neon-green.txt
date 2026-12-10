@@ -1,0 +1,14 @@
+# GREEN: Neon findings 1, 2, 3, 5, 6 fixed
+# make check (exit 0): tail
+All checks passed!
+66 files already formatted
+Success: no issues found in 51 source files
+tests/unit/test_schema.py .....                                          [100%]
+
+================ 688 passed, 39 deselected in 99.01s (0:01:39) =================
+
+# make up && make it && make down (exit 0): tail
+================ 33 passed, 694 deselected in 103.86s (0:01:43) ================
+ Container lakehouse-from-scratch-minio-1 Removed 
+ Network lakehouse-from-scratch_default Removing 
+ Network lakehouse-from-scratch_default Removed 

@@ -26,7 +26,7 @@ dev = [
 
 [tool.ruff]
 line-length = 110
-extend-exclude = ["docs"]  # design docs and verbatim captured prototypes are not project code
+extend-exclude = ["docs", "results"]  # design docs and verbatim captured prototypes are not project code
 
 [tool.ruff.lint.isort]
 known-first-party = ["lakelog", "tests"]
@@ -51,5 +51,6 @@ addopts = ["--strict-markers", "-m", "not integration and not chaos"]
 markers = [
     "integration: needs MinIO running (make up)",
     "chaos: fault-injection scenarios, slow",
+    "equivalence: checkpoint N equals replay 0..N (invariant 5)",
 ]
 timeout = 60

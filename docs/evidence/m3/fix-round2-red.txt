@@ -1,0 +1,49 @@
+# M3 fix round 2: RED at 27f9a03 src with the new tests (uv run pytest -q tests/unit/test_replay.py tests/test_checkpoint_read.py tests/test_checkpoint_write.py)
+E         Left contains one more item: 't/_log/_last_checkpoint'
+E         Use -v to get more diff
+E       AssertionError: assert ['t/_log/0000...14.json', ...] == ['t/_log/0000...14.json', ...]
+E         
+E         At index 12 diff: 't/_log/00000000000000000020.checkpoint.parquet' != 't/_log/00000000000000000020.json'
+E         Left contains one more item: 't/_log/00000000000000000025.json'
+E         Use -v to get more diff
+E       Failed: DID NOT RAISE UnsupportedProtocol
+FAILED tests/test_checkpoint_read.py::test_a_torn_pointed_checkpoint_is_read_and_warned_about_once
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+FAILED tests/test_checkpoint_write.py::test_an_explicit_checkpoint_refuses_a_table_with_a_newer_writer_version
+3 failed, 98 passed in 8.80s
+
+# Surviving round-2 mutants applied to a copy of the 27f9a03 src, run against the new tests (3 HEAD-red tests above also fail on every mutant of log.py)
+== m07-identity-drops-version: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-header-version-not-its-key]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-header-version-not-its-key]
+FAILED tests/test_checkpoint_read.py::test_a_torn_pointed_checkpoint_is_read_and_warned_about_once
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+4 failed, 56 passed in 6.56s
+== pointer-type-guard-dropped: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[memory-pointer-version-float]
+FAILED tests/test_checkpoint_read.py::test_a_damaged_checkpoint_or_pointer_falls_back_to_the_log_with_a_warning[local-pointer-version-float]
+FAILED tests/test_checkpoint_read.py::test_a_torn_pointed_checkpoint_is_read_and_warned_about_once
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+4 failed, 56 passed in 6.74s
+== pinned-c1-gt-interval: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[memory-on-the-first-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_uses_the_checkpoint_at_or_below_it_and_never_the_pointer[local-on-the-first-checkpoint]
+FAILED tests/test_checkpoint_read.py::test_a_torn_pointed_checkpoint_is_read_and_warned_about_once
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+4 failed, 56 passed in 5.58s
+== pinned-list-reuse-dropped: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_torn_pointed_checkpoint_is_read_and_warned_about_once
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_with_its_checkpoint_damaged_anchors_on_the_next_listed_one[torn-and-listed]
+FAILED tests/test_checkpoint_read.py::test_a_pinned_load_past_the_latest_with_its_checkpoint_damaged_lists_once
+3 failed, 57 passed in 6.13s
+== P5-hook-always-pinned-base: KILLED
+FAILED tests/test_checkpoint_write.py::test_an_uncontended_checkpointing_append_reads_only_its_own_commit
+FAILED tests/test_checkpoint_write.py::test_an_explicit_checkpoint_refuses_a_table_with_a_newer_writer_version
+2 failed, 14 passed in 1.15s
+== in_order-ignores-base-ts: KILLED
+FAILED tests/unit/test_replay.py::test_a_commit_after_a_base_must_be_stamped_after_the_base
+1 failed, 24 passed in 0.16s
+
+# Checkpoint 137 doctored (DOCTORED['add-swapped-for-another-path']) in the equivalence fixture
+old check, pinned mismatches: []
+new check, bad checkpoints: [137]

@@ -1,0 +1,39 @@
+# M3 fix round 3: GREEN
+
+## make check (ruff check, ruff format --check, mypy, pytest)
+# Run in a clean detached worktree of 7a56e79 plus exactly this commit's files: in the shared tree, ruff check . also
+# lints the untracked results/ folder another session owns (42 errors, all in results/evidence-pack/*.py).
+All checks passed!
+66 files already formatted
+Success: no issues found in 51 source files
+================ 673 passed, 39 deselected in 118.72s (0:01:58) ================
+
+## make up && make it && make down
+================ 33 passed, 679 deselected in 121.55s (0:02:01) ================
+make down: stack removed
+
+## The round-3 surviving mutants, applied to this commit's src, run against tests/test_checkpoint_read.py
+== anchor-first-candidate-only: KILLED
+FAILED tests/test_checkpoint_read.py::test_an_invalid_newest_listed_checkpoint_falls_back_to_the_next_listed_one
+1 failed, 61 passed in 14.46s
+== pointer-guard-isinstance: KILLED
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[memory-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[memory-pointer-version-negative]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[local-pointer-version-true]
+FAILED tests/test_checkpoint_read.py::test_an_unparsable_pointer_is_warned_about_and_only_listed_checkpoints_are_fetched[local-pointer-version-negative]
+4 failed, 58 passed in 14.43s
+== anchor-range-ignores-floor: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_above_the_cut_and_never_at_or_below_it[none-above-the-cut]
+1 failed, 61 passed in 10.64s
+== anchor-floor-ignored: KILLED
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_above_the_cut_and_never_at_or_below_it[none-above-the-cut]
+FAILED tests/test_checkpoint_read.py::test_a_frozen_pointer_still_reads_the_exact_latest_with_one_list
+FAILED tests/test_checkpoint_read.py::test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_list
+3 failed, 59 passed in 10.24s
+
+## S1 repro (m3-verify-checkpoint-correctness-3/recreate2.py) after the fix
+checkpoint failed: CorruptTable("t is table e74ee0605f9c4db2a8faa525809b0d95, but this handle's snapshot is of e74169f76b1c44bf9e68309aa762d2c6")
+latest version 10 files via checkpoint: 10 files via full replay: 10
+equal to independent replay from v0: True | metadata equal: True
+pinned v9 (no checkpoint) equal: True
+scan() ids: [100, 101, 102, 103, 104, 105, 106, 200, 201, 202]

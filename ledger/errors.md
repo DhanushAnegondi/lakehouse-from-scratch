@@ -2,6 +2,20 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-015 (2026-12-10) The CI agent could not commit: the pre-commit hook stashes unstaged files
+- Symptom: The cicd-engineer staged only Makefile and ci.yml. The hook ran `make check` against a tree without the uncommitted M3
+  library and failed.
+- Root cause: pre-commit stashes unstaged changes before it runs hooks, and the M3 build agent had left src and tests uncommitted (E-016).
+- Fix: Round-1 fix agent committed the verified tree as 38395b2, then the CI change on top.
+- Check: Briefs now commit the library before any dependent agent starts; the orchestrator checks `git status` between stages.
+
+## E-016 (2026-12-10) The M3 build agent ran out of turn time inside `make chaos` (repeat of E-013)
+- Symptom: The build returned with no commit and no chaos result; chaos was still running in the background when it returned.
+- Root cause: The brief asked a single agent to build, run a 17-minute chaos suite and then commit. L-007 said the orchestrator runs chaos.
+  The M3 brief did not follow the lesson.
+- Fix: The orchestrator runs chaos after the verify loop.
+- Check: L-007 now applies to every workflow template: no agent brief contains `make chaos`.
+
 ## E-014 (2026-12-10) Workflow `agentType: 'python-agent'` not found
 - Symptom: the M2 Neon-fix workflow failed at its first agent: "agent type 'python-agent' not found".
 - Root cause: Unishare agents live in nested folders (`.claude/agents/uni-de/python-agent.md`), which the workflow agent registry does not load. Only built-in types are registered.

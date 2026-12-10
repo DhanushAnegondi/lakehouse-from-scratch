@@ -1,0 +1,20 @@
+pyarrow 26.0.1 python 3.12.3
+replay 0..10k in memory (decoded commits): 7.8 ms (best of 3)
+live files 9900 tombstones 100 txns 1
+encode checkpoint (typed, zstd, page crc): 22.3 ms (best of 5)
+checkpoint bytes 197922
+byte-deterministic True
+decode checkpoint -> Snapshot: 34.3 ms (best of 5)
+round trip equal True
+mappingproxy eq True
+torn 197921 -> ArrowInvalid
+torn 98961 -> ArrowInvalid
+torn 10 -> ArrowInvalid
+bitflip -> OSError
+write 10k commit files directly (no fsync): 919 ms
+LocalStore.put_if_absent with fsync: 2.34 ms each
+LocalStore LIST of _log/ (10k+): 428.2 ms (best of 3)
+LocalStore GET+decode 1 commit: 0.0 ms (best of 20)
+load_snapshot full replay 10k (M2 path): 824.7 ms (best of 1)
+checkpoint at 9991 + 9 tail GETs + 404 (LocalStore): 33.1 ms (best of 5)
+equal to full replay True

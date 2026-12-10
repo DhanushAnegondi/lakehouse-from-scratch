@@ -1,0 +1,88 @@
+# M3 mutation checks: one per new suite (L-004), 2026-12-10T03:54:13Z, branch m3-checkpoints
+# Runner: docs/evidence/m3/spikes/m3_mutate.py (applies the edit, runs only that suite, restores the file).
+# Design section 8 rows used: (5) header count check, (2) cursor, (7) first cut, (8) unsorted scan, (10) version_at <.
+# 9 of 9 KILLED; git diff of src after each run shows only the M3 change.
+
+## decode skips the header count check
+$ src/lakelog/checkpoint.py: 'if not len(kept[column]) == len(found[column]) == header[count]:' -> 'if not len(kept[column]) == len(found[column]):'
+$ uv run pytest -q tests/unit/test_checkpoint_codec.py
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[header-adds-high]
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[header-tombstones-low]
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[add-row-dropped]
+FAILED tests/unit/test_checkpoint_codec.py::test_every_damaged_or_foreign_checkpoint_decodes_only_to_corrupt_table[txn-row-dropped]
+4 failed, 20 passed in 8.78s
+RESULT: KILLED (exit 1); restored
+
+## decode drops the Txn cursor
+$ src/lakelog/checkpoint.py: 'Txn(**_non_null(r))' -> 'Txn(**_non_null(r) | {"cursor": None})'
+$ uv run pytest -q tests/property/test_checkpoint_property.py
+FAILED tests/property/test_checkpoint_property.py::test_checkpoint_n_plus_the_tail_equals_a_full_replay_at_every_version
+1 failed in 9.51s
+RESULT: KILLED (exit 1); restored
+
+## latest trusts a regressed or frozen pointer (returns at the first cut)
+$ src/lakelog/log.py: 'if len(winners) < STALE:\n            return snap' -> 'if len(winners) <= STALE:\n            return snap'
+$ uv run pytest -q tests/test_checkpoint_read.py
+FAILED tests/test_checkpoint_read.py::test_a_regressed_pointer_beyond_stale_re_anchors_on_the_newest_listed_checkpoint
+FAILED tests/test_checkpoint_read.py::test_a_frozen_pointer_still_reads_the_exact_latest_with_one_list
+FAILED tests/test_checkpoint_read.py::test_a_warm_snapshot_whose_catch_up_is_cut_reloads_the_exact_latest
+FAILED tests/test_checkpoint_read.py::test_a_firehose_reader_returns_a_committed_state_after_two_cuts_with_one_list
+4 failed, 43 passed in 6.55s
+RESULT: KILLED (exit 1); restored
+
+## the hook always rebuilds from txn.read, even far behind
+$ src/lakelog/table.py: 'if version - base.version > INTERVAL:' -> 'if False:'
+$ uv run pytest -q tests/test_checkpoint_write.py
+FAILED tests/test_checkpoint_write.py::test_a_committer_far_behind_after_rebases_loads_a_pinned_base_for_its_checkpoint
+1 failed, 12 passed in 1.24s
+RESULT: KILLED (exit 1); restored
+
+## version_at uses < instead of <= (as_of off by one)
+$ src/lakelog/log.py: '(mid, hi) if stamp <= as_of else (lo, mid)' -> '(mid, hi) if stamp < as_of else (lo, mid)'
+$ uv run pytest -q tests/test_time_travel.py
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-5000-1]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[memory-5001-2]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-5000-1]
+FAILED tests/test_time_travel.py::test_as_of_resolves_to_the_highest_version_stamped_at_or_before_it[local-5001-2]
+FAILED tests/test_time_travel.py::test_an_as_of_answer_never_changes_once_given[memory]
+FAILED tests/test_time_travel.py::test_an_as_of_answer_never_changes_once_given[local]
+6 failed, 20 passed in 1.16s
+RESULT: KILLED (exit 1); restored
+
+## a pinned load skips c1 and anchors from a LIST
+$ src/lakelog/log.py: 'base = read_checkpoint(store, root, Version(version - version % INTERVAL))\n        if base is None:' -> 'if base is None:'
+$ uv run pytest -q tests/test_checkpoint_perf.py
+FAILED tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16553-7776]
+FAILED tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16554-7777]
+FAILED tests/test_checkpoint_perf.py::test_as_of_at_ten_thousand_commits_binary_searches_instead_of_reading_every_commit[16555-7777]
+FAILED tests/test_checkpoint_perf.py::test_a_cold_as_of_at_ten_thousand_commits_stays_near_forty_requests
+4 failed, 1 passed in 4.92s
+RESULT: KILLED (exit 1); restored
+
+## scan iterates snapshot files unsorted
+$ src/lakelog/table.py: 'parts = [self._read(p) for p in sorted(snap.files)]' -> 'parts = [self._read(p) for p in snap.files]'
+$ uv run pytest -q tests/test_checkpoint_equivalence.py
+FAILED tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[140]
+FAILED tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[139]
+FAILED tests/test_checkpoint_equivalence.py::test_a_cold_scan_equals_the_scan_of_the_replayed_snapshot_as_tables[222]
+3 failed, 7 passed in 9.88s
+RESULT: KILLED (exit 1); restored
+
+## the int64 bound in the action constructors is dropped
+$ src/lakelog/actions.py: 'i >= 2**63 for i in ints' -> 'i >= 2**64 for i in ints'
+$ uv run pytest -q tests/unit/test_actions_arrow_safe.py
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[add-size-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[txn-version-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_an_action_a_checkpoint_cannot_hold_is_refused_at_its_constructor[commit-info-timestamp-2**63]
+FAILED tests/unit/test_actions_arrow_safe.py::test_a_hand_written_commit_holding_an_unsafe_value_is_corrupt[size-2**63]
+4 failed, 7 passed in 0.16s
+RESULT: KILLED (exit 1); restored
+
+## write_checkpoint never moves the pointer
+$ src/lakelog/log.py: 'store.put(pointer_key(root), json.dumps(' -> '0 and store.put(pointer_key(root), json.dumps('
+$ uv run pytest -q tests/integration/test_minio_checkpoints.py
+FAILED tests/integration/test_minio_checkpoints.py::test_checkpoints_are_written_and_read_back_on_minio
+FAILED tests/integration/test_minio_checkpoints.py::test_a_cold_load_at_ten_thousand_commits_on_minio_is_under_two_seconds
+2 failed in 42.50s
+RESULT: KILLED (exit 1); restored
+

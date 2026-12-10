@@ -8,9 +8,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from lakelog.actions import Add, Commit, Metadata, Protocol, Remove, Version
+from lakelog.checkpoint import INTERVAL
 from lakelog.conflict import Isolation
-from lakelog.log import data_key, list_versions, read_commit
-from lakelog.replay import replay
+from lakelog.log import data_key, list_versions, load_snapshot, read_checkpoint, read_commit
+from lakelog.replay import Snapshot, replay
 from lakelog.store import ObjectStore
 from lakelog.table import Table
 
@@ -145,3 +146,19 @@ def verify(seen: Observed, journal: Sequence[Op]) -> None:
             assert copies <= {0}, f"O7: {op} reported nothing committed, yet its rows are in the log"
         else:
             assert copies <= {0, 1}, f"O7: {op} committed more than once"
+
+
+def verify_checkpoints(store: ObjectStore, root: str, seen: Observed) -> None:
+    def differ(a: Snapshot, b: Snapshot) -> list[str]:
+        return sorted(a.files.keys() ^ b.files.keys())[:5]
+
+    fold: Snapshot | None = None
+    for v, c in seen.log:
+        fold = replay([(v, c)], fold)
+        if v % INTERVAL == 0:
+            assert v == 0 or read_checkpoint(store, root, v) is not None, f"O8: no valid checkpoint at v{v}"
+            pinned = load_snapshot(store, root, v)
+            assert pinned == fold, f"O8: load_snapshot({v}) differs from the fold: {differ(pinned, fold)}"
+    assert fold is not None
+    latest = load_snapshot(store, root)
+    assert latest == fold, f"O8: a cold latest load differs from fold {fold.version}: {differ(latest, fold)}"

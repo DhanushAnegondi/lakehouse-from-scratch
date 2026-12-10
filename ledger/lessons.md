@@ -46,3 +46,17 @@ Mistakes to learn from. Newest on top. Format: pattern, why it happened, the che
 - Pattern: `catch_up` was correct and linearizable, but it had no upper bound. A reader slower than the writers could spin forever, and that spin also bypassed `RetryPolicy.max_attempts`.
 - Why: The tests modelled writers that stop. Nobody modelled a writer that outruns the reader.
 - Check now: The `Firehose` test store (tests/builders.py) produces a new winner on every GET. Any new catch-up-style loop gets a firehose test with a GET guard, so a regression fails fast instead of hanging.
+
+## L-010 (2026-12-10) A durable cache turns a private stale view into a shared wrong answer
+- Pattern: In M2 a Table handle's stale snapshot cache only hurt that handle. In M3 the handle writes a checkpoint from that cache, and
+  then every reader trusts it. An identity check against the new commit passed because the header carried the writer's own fresh commit_id.
+- Why: A checkpoint validates its header, not the base it was folded from.
+- Check now: Before a cached base is persisted, it is re-checked against the stored commit at base.version (round-3 repair S1).
+
+## L-011 (2026-12-10) "Unreachable" is a claim about today's stores, not about every store
+- Pattern: Round 2 deleted the hook's `snap.version != version` guard as unreachable. Neon then reached it with a store that misses one GET.
+  The approved design had asked for that guard. A transient 404 on read-after-write is legal on some object stores and proxies.
+- Why: The mutation lens rated a guard that no test can trigger as "equivalent" and the ponytail lens deleted it. Nobody checked the
+  guard against the design or against fault injection.
+- Check now: A defensive guard that the design asks for stays in. If no test can reach it, write a fault-injecting store to reach it.
+  Do not delete it.
