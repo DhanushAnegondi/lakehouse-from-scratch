@@ -1,7 +1,8 @@
-readme README.md at HEAD b6dec22 (README.md uncommitted); 180 link targets
+readme README.md at HEAD 7244439 (README.md uncommitted); 198 link targets
 OK   file PLAN.md
 OK   file ledger/decisions.md
 OK   file bench/results.json
+OK   file docs/evidence/m2/s3_16x500_probe.txt
 OK   anchor #limits
 OK   file docs/evidence/m6/chaos-report.md
 OK   file .github/workflows/ci.yml
@@ -11,6 +12,7 @@ OK   file docs/evidence/m7/demo-local.txt
 OK   file docs/evidence/m7/demo-minio.txt
 OK   file demo/table_demo.py
 OK   file tests/test_demo.py
+OK   file docs/evidence/m7/api-snippet.txt
 OK   file docs/evidence/m7/figures-audit.md
 OK   file src/lakelog/actions.py
 OK   file src/lakelog/store.py
@@ -33,8 +35,9 @@ OK   file bench/README.md
 OK   file docs/evidence/m6/slo.md
 OK   file docs/evidence/m6/chaos.txt
 OK   file tests/chaos/test_concurrent_writers.py
+OK   file docs/evidence/m7/equivalence.txt
 OK   file docs/evidence/m3/ckpt-equivalence.txt
-OK   file docs/evidence/m6/faults.txt
+OK   file docs/evidence/m6/fix-neon-faults.txt
 OK   file docs/evidence/m6/mutants.txt
 OK   file tests/chaos/test_faults.py
 OK   file docs/evidence/m5/red.txt
@@ -61,12 +64,16 @@ OK   file docs/evidence/m4/review-code-neon.md
 OK   file docs/evidence/m5/review-design-fable.md
 OK   file docs/evidence/m5/review-code-neon.md
 OK   file docs/evidence/m6/review-code-neon.md
+OK   file docs/evidence/m7/review-final-fable.md
+OK   file docs/evidence/m7/review-final-opus.md
+OK   file docs/evidence/m7/review-final-neon.md
+OK   file docs/evidence/m7/fix-final-red.txt
+OK   file docs/evidence/m7/fix-final-green.txt
 OK   file docs/design/01-log.md
 OK   file docs/design/02-concurrency.md
 OK   file docs/design/03-checkpoints.md
 OK   file docs/design/04-schema-stats.md
 OK   file docs/design/05-pipeline.md
-OK   file docs/evidence/m2/s3_16x500_probe.txt
 OK   file docs/evidence/m6/retry-sweep.txt
 OK   file docs/evidence/m4/perf.txt
 OK   file docs/evidence/m4/pruning.txt
@@ -80,19 +87,20 @@ OK   file docs/evidence/m5/e2e.txt
 OK   dir  docs/evidence/m5/review-probes/
 OK   file docs/evidence/m5/fold-fixture-checks.txt
 OK   file docs/evidence/m5/review-probes/sse_probe.out
+OK   file docs/evidence/m5/review-probes/sse_probe2.out
 OK   file docs/evidence/m5/review-probes/sse_probe3.out
 OK   file docs/evidence/m5/review-probes/sse_probe4.out
 OK   file docs/evidence/m5/fold-fixture-resume-sim.txt
 OK   file docs/sources/wikimedia-eventstreams.md
-OK   file docs/evidence/m5/review-probes/sse_probe2.out
 OK   dir  docs/evidence/m5/
 OK   anchor #caveats
 SKIP external https://docs.astral.sh/uv/
-OK   file docs/evidence/m6/check.txt
+OK   file docs/evidence/m7/check.txt
 OK   file docs/evidence/m6/it.txt
+OK   file docs/evidence/m7/chaos.txt
 OK   file .pre-commit-config.yaml
 OK   file docs/tooling.md
 OK   dir  ledger/
 OK   file docs/figures/stack/architecture-dark.png
 OK   file docs/figures/stack/architecture.png
-96 distinct targets, 0 broken
+104 distinct targets, 0 broken

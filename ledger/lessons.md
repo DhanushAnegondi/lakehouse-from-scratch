@@ -2,6 +2,11 @@
 
 Mistakes to learn from. Newest on top. Format: pattern, why it happened, the check that now catches it.
 
+## L-016 (2026-12-10) A results page needs a reader who tries to break each number, not one who checks links
+- Pattern: 96 links resolved and the README still said two false things about which run proved what.
+- Why: link checks prove a file exists; only reading the file proves the sentence. Final reviews by code lenses would not catch it.
+- Check: every evidence-led doc gets a fact-checker pass that opens each cited file and checks store, N, run and order.
+
 ## L-015 (2026-12-10) Stamp provenance when a run starts, not when it ends
 - Pattern: a 10-minute run described itself with facts read at its end (SHA, load), and the branch moved under it.
 - Why: the metadata block was built next to the results it described, so "when" looked like a formatting detail.

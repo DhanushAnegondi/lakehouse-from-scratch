@@ -4,6 +4,11 @@ All conceptual figures in this repo copy the visual language of Maarten Grootend
 Harnesses* (reference crops are in `docs/style-reference/`, which is git-ignored and never redistributed). We copy
 the **style** only. Every figure's content is our own.
 
+Exemption: the as-built stack diagram (`docs/figures/stack/architecture.png` and `architecture-dark.png`) does not
+follow this file. PLAN.md T71 assigns it to the `stack-diagram` skill, and it keeps that skill's visual language: grid
+background, rounded panels, icon tiles, the skill's palette and a 2x render at 2400 px. Everything below applies to the
+conceptual figures.
+
 Build with the `diagram-design` skill as hand-written SVG in HTML, render to PNG at 2x with agent-browser or
 Playwright, then **look at the PNG** before it is used anywhere.
 

@@ -2,6 +2,14 @@
 
 Every error hit while building. Newest on top. Format: symptom, root cause, fix, the check that now catches it.
 
+## E-020 (2026-12-10) The first README misattributed two runs
+- Symptom: the Fable fact-check (review-final-fable.md) failed the README: the postmortem credited a dedupe batch to the SIGKILL restart
+  when it followed a clean exit, and a "captured during M6" line covered results from M3 and M7. 12 more numbers were stale or
+  missing their conditions (store, run, N).
+- Root cause: the writer summarised evidence files by name and milestone instead of re-reading each run's header and order.
+- Fix: every number re-read against its file, the run named next to it, a fresh equivalence run (docs/evidence/m7/equivalence.txt).
+- Check: a hostile fact-check lens in the final panel, separate from the writer; the link checker covers paths, not meaning.
+
 ## E-019 (2026-12-10) results.json named a commit the run did not measure
 - Symptom: the full bench on 05114d6 recorded lakelog_sha 967b74a, and loadavg_at_start equal to loadavg_at_end.
 - Root cause: bench/run.py read the SHA, the dirty flag and the start loadavg when it wrote results.json, at the end. Mid-run, another

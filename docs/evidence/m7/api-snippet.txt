@@ -1,0 +1,26 @@
+rev 4e8a5d8 (m7-readme), 2026-12-10T18:48:48Z, load 3.47 3.75 4.27; uncommitted changes under src/: 0
+$ cat api_snippet.py
+import tempfile
+from pathlib import Path
+
+import pyarrow as pa
+
+from lakelog.actions import Txn
+from lakelog.store import LocalStore
+from lakelog.table import Table
+
+store = LocalStore(Path(tempfile.mkdtemp()))
+t = Table.create(store, "cities", pa.schema([("id", pa.int64()), ("city", pa.string())]))
+v1 = t.append(pa.table({"id": [1, 2, 3], "city": ["Oslo", "Pune", "Lima"]}))
+batch = pa.table({"id": [4], "city": ["Kyiv"]})
+print("txn append:", t.append(batch, Txn("loader", 1)), "rerun:", t.append(batch, Txn("loader", 1)))
+print("delete id 2:", t.delete_where([("id", "==", 2)]))
+print("scan id >= 3:", t.scan(filter=[("id", ">=", 3)]).to_pylist())
+stamp = t.snapshot(v1).timestamp_ms
+print("v1 rows by version:", t.scan(v1).num_rows, "by timestamp:", t.scan(as_of=stamp).num_rows)
+$ uv run python api_snippet.py
+txn append: 2 rerun: None
+delete id 2: 3
+scan id >= 3: [{'id': 3, 'city': 'Lima'}, {'id': 4, 'city': 'Kyiv'}]
+v1 rows by version: 3 by timestamp: 3
+exit 0
