@@ -18,7 +18,7 @@ from lakelog.actions import (
 )
 from lakelog.conflict import Isolation
 from lakelog.errors import CorruptTable
-from lakelog.log import write_checkpoint
+from lakelog.log import checkpoint_key, write_checkpoint
 from lakelog.replay import replay
 from lakelog.store import MemoryStore
 from tests.builders import put_commit
@@ -220,6 +220,7 @@ def twelve_appends_checkpointed_at(version: int, dropped: int = 0) -> History:
     h = History()
     for i in range(12):
         h.commit("append", h.file(f"f{i}", (f"r{i}", 0)))
+    write_checkpoint(h.store, ROOT, replay(h.seen().log[:11]), "c10")
     snap = replay(h.seen().log[: version + 1])
     files = dict(snap.files)
     for path in sorted(files)[:dropped]:
@@ -242,4 +243,11 @@ def test_o8_a_checkpoint_at_a_multiple_of_k_missing_an_add_fails() -> None:
 def test_o8_a_latest_load_from_a_pointed_checkpoint_missing_an_add_fails() -> None:
     h = twelve_appends_checkpointed_at(11, dropped=1)
     with pytest.raises(AssertionError, match=r"O8: a cold latest load.*data/f0"):
+        verify_checkpoints(h.store, ROOT, h.seen())
+
+
+def test_o8_a_table_with_no_checkpoint_at_a_multiple_of_k_fails() -> None:
+    h = twelve_appends_checkpointed_at(11)
+    h.store.delete(checkpoint_key(ROOT, 10))
+    with pytest.raises(AssertionError, match=r"O8: no valid checkpoint at v10"):
         verify_checkpoints(h.store, ROOT, h.seen())
